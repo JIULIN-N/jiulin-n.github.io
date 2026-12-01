@@ -4381,10 +4381,21 @@ async function screens(){return [...document.querySelectorAll('#stage .screen')]
 // 截图一次后缓存；大预览/导出/缩略图共用，杜绝两次截图产生的差异。
 // 桌面 scale=6 高清、移动端 scale=4（手机屏幕无需更高，且 html2canvas 高 scale 很慢）。
 let fontsWereReadyAtShot=true;   // 最近一次截图时字体是否已全部解码
+let shotInflight=null;   // 进行中的截图任务：{scale,p}。相同档位直接复用，避免「预热+点击」并发重复截两轮
 async function screenCanvases(scale,maxWait){
   const wantHD=!scale||scale===SHOT_SCALE;
   if(wantHD&&screenCache)return screenCache;
   if(!wantHD&&screenCacheFast)return screenCacheFast;
+  const wantScale=scale||SHOT_SCALE;
+  // 并发去重：页面秒开后，用户点模板时后台预热截图往往还在跑；不去重会并发跑两轮
+  // html2canvas（三屏大画布 + DOM 克隆 ×2）——慢一倍、内存峰值翻倍。复用同一任务即可。
+  if(shotInflight&&shotInflight.scale===wantScale)return shotInflight.p;
+  const p=_screenCanvases(scale,maxWait,wantScale);
+  shotInflight={scale:wantScale,p};
+  try{return await p}finally{if(shotInflight&&shotInflight.p===p)shotInflight=null}
+}
+async function _screenCanvases(scale,maxWait,wantScale){
+  const wantHD=wantScale===SHOT_SCALE;   // 拆分后在本函数内重算：写缓存分支要用
   // 关键：截图前只等**当前选中的**字体（后台预热的其它字体不拖后腿）。
   // 等的是字体加载 Promise 本身（FontFace.load 的真实完成），比查 document.fonts 状态可靠——
   // 样式声明的同名 face 可能长期 unloaded，会让判断永远「未就绪」而反复重截。
@@ -5490,6 +5501,20 @@ function sharpenCanvas(c,amt,rad){
 // 这里缩到 1600px 宽（约手机屏 2 倍，足够清晰）、跳过锐化，单张降到 ~20ms，切换瞬间完成。
 // 完整 4800 原图由 fullPvBlob() 在「打开原图 / 下载」时按需生成，兼顾流畅与原图清晰度。
 const PV_PREVIEW_W=1600;
+// 预览 blob 上限保护：连续翻几十个模板时 pvUrls 里的 PNG blob 会一直积累
+// （iOS 上 blob 同样占实际内存），是「切几个海报就闪退回初始状态」的诱因之一。
+// 只保留当前页 ±KEEP 范围内的图，更远的 revoke 释放；回翻时 renderPvPage 会按需重新生成。
+function trimPvUrls(cur){
+  const PV=window.PV;if(!PV||!PV.pages)return;
+  const KEEP=IS_MOBILE?4:10;
+  for(const k in pvUrls){
+    const u=pvUrls[k];
+    if(typeof u!=='string')continue;          // null=生成中、undefined=未生成，都不动
+    if(Math.abs(+k-cur)<=KEEP)continue;
+    try{URL.revokeObjectURL(u)}catch(e){}
+    delete pvUrls[k];
+  }
+}
 function genPvImage(idx,retries){
   const PV=window.PV;if(!PV||pvUrls[idx]!==undefined)return;
   const p=PV.pages[idx],seq=pvSeq;
@@ -5514,7 +5539,7 @@ function genPvImage(idx,retries){
         if(seq!==pvSeq){if(pvUrls[idx]===null)delete pvUrls[idx];return}  // 已切走/关闭/索引平移，只清本任务的 null 占位
         // 绝不用 data URL 兜底：data URL 的 <img> 在 iOS 长按会被当链接导航到 base64「代码页」。
         // toBlob 失败（移动端内存压力）就清占位并重试一次，仍失败则这张留空。
-        if(b){pvUrls[idx]=URL.createObjectURL(b)}
+        if(b){pvUrls[idx]=URL.createObjectURL(b);if(window.PV)trimPvUrls(window.PV.idx)}
         else{
           delete pvUrls[idx];                          // 失败就留空，绝不产生 data URL
           if(retries<1)setTimeout(()=>{if(seq===pvSeq&&pvUrls[idx]===undefined)genPvImage(idx,retries+1)},80);
@@ -5725,6 +5750,7 @@ function syncPvStar(page){
 }
 function renderPvPage(){
   const PV=window.PV;if(!PV)return;
+  try{trimPvUrls(PV.idx)}catch(e){}          // 每次切页都收一次预览 blob，防连续翻页内存积累
   const box=$('#modalImgs'),page=PV.pages[PV.idx];
   // 三段固定布局只给模板库导入模板；预设海报模板恢复老样子（居中、不固定上下区块）
   $('#modal').classList.toggle('fixed',!!(page&&page.isExt));
