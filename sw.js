@@ -42,12 +42,16 @@ self.addEventListener('fetch', e => {
   // 点击 reload 即用新版（reload 时缓存已写完，立即拿到新版）；内容没变 → 无感。
   // 其他入口（根地址 index.html 等）不接管，走浏览器默认行为。
   if (req.mode === 'navigate') {
+    // 根地址（/）与 index.html 一并接管：统一回 scan.html（三份入口内容相同）。
+    // 否则从根地址打开不命中缓存，跨境拥堵时 Safari 会等不到响应直接报错。
     const p = new URL(req.url).pathname;
-    if (!/\/scan\.html$/.test(p)) return;
+    const isRoot = p === '/' || /\/index\.html$/.test(p);
+    if (!/\/scan\.html$/.test(p) && !isRoot) return;
+    const target = isRoot ? new URL('scan.html', self.registration.scope) : req;
     e.respondWith((async () => {
       const cache = await caches.open(HTML_CACHE);
-      const hit = await cache.match(req);
-      const netP = fetch(req, { cache: 'reload' }).then(r => { if (r && r.ok) cache.put(req, r.clone()); return r; }).catch(() => null);
+      const hit = await cache.match(target);
+      const netP = fetch(target, { cache: 'reload' }).then(r => { if (r && r.ok) cache.put(target, r.clone()); return r; }).catch(() => null);
       if (hit) {
         e.waitUntil((async () => {
           const net = await netP;
@@ -55,7 +59,7 @@ self.addEventListener('fetch', e => {
             try {
               // 注意：不能直接用 hit.text() —— hit 的 body 已通过 respondWith 流给页面，
               // 再读会抛 Body already consumed。重新 cache.match 拿一份全新副本比对。
-              const cached = await cache.match(req);
+              const cached = await cache.match(target);
               if (!cached) return;
               const oldText = await cached.text();
               const newText = await net.text();
