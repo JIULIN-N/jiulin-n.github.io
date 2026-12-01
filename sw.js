@@ -6,8 +6,8 @@
 // 内容有变化时通知页面弹「发现新版本，点击更新」，点击刷新即切新版。
 // —— 之前是「网络优先 2 秒超时」，且每次 SW 激活都会清空 HTML 缓存：
 //    导致更新一次网站，每台设备都要跨境完整重下 269KB，打开非常慢。已改。
-const FONT_CACHE = 'reeden-fonts-v2';
-const FONT_RE = /\.(woff2?|ttf|otf)$/i;
+// 【已移除字体缓存】字体不再从网络分发，全部由用户「＋字体」导入并持久化在 IndexedDB，
+// 无需 SW 缓存。SW 现只负责：页面缓存先行秒开 + 新版本提示。
 // 页面缓存版本号保持不变：activate 只清「非当前版本」的旧缓存，
 // 当前缓存跨版本保留，由 fetch 阶段后台更新内容，因此无需随发布换号。
 const HTML_CACHE = 'reeden-html-v63';
@@ -17,21 +17,15 @@ self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil((async () => {
   await self.clients.claim();   // 先接管页面，下面的字体下载不阻塞渲染
   // 只清非当前版本的 HTML 缓存：当前缓存保留（内容由后台更新），
-  // 这样升级 sw.js 后已缓存的设备仍然秒开，不再整页重下。字体缓存保留。
+  // 这样升级 sw.js 后已缓存的设备仍然秒开，不再整页重下。
+  // 【去内嵌字体】不再预缓存 .woff2：应用已不分发字体文件，全部由用户「＋字体」导入
+  // （导入字体存 IndexedDB，不走网络，无需 SW 缓存）。
   try {
     const oldKeys = await caches.keys();
     for (const k of oldKeys) if (k.indexOf('reeden-html-v') === 0 && k !== HTML_CACHE) await caches.delete(k);
-  } catch (err) {}
-  // 后台预缓存全部字体：汇文（3.4MB，海报最常用）先落盘，其余四款随后。
-  // 这样「生成海报」时字体永远命中本地缓存，不再因字体重新下载而拖慢生成。
-  try {
-    const c = await caches.open(FONT_CACHE);
-    if (!(await c.match('huiwen.woff2'))) {
-      await c.add(new Request('huiwen.woff2', { cache: 'reload' })).catch(() => {});
-    }
-    ['hei.woff2', 'song.woff2', 'kai.woff2', 'yuan.woff2'].forEach(f => {
-      c.match(f).then(has => { if (!has) c.add(new Request(f, { cache: 'reload' })).catch(() => {}); });
-    });
+    // 清掉旧版本残留的字体缓存，释放磁盘
+    const fk = await caches.keys();
+    for (const k of fk) if (k.indexOf('reeden-fonts-') === 0) await caches.delete(k);
   } catch (err) {}
 })()));
 self.addEventListener('fetch', e => {
@@ -40,14 +34,19 @@ self.addEventListener('fetch', e => {
   // 页面导航：只接管 scan.html（应用本体）。缓存先行秒开，后台下载最新版：
   // 内容有变化 → 记录「待提示」标记 + 通知页面弹「发现新版本，点击更新」，
   // 点击 reload 即用新版（reload 时缓存已写完，立即拿到新版）；内容没变 → 无感。
-  // 其他入口（根地址 index.html 等）不接管，走浏览器默认行为。
+  // 【重要 · 不干扰同域其他小工具】本应用的入口只有 scan.html 一个文件：
+  //   index.html 这个文件名已被用户用于其他小工具，根路径 '/' 也可能是小工具首页，
+  //   所以绝不能接管 '/' 和 '/index.html'，否则会把小工具劫持到主题预览器。
+  //   只精确匹配 scope 直属的 scan.html，其它任何路径一律走浏览器默认行为。
   if (req.mode === 'navigate') {
-    // 根地址（/）与 index.html 一并接管：统一回 scan.html（三份入口内容相同）。
-    // 否则从根地址打开不命中缓存，跨境拥堵时 Safari 会等不到响应直接报错。
     const p = new URL(req.url).pathname;
-    const isRoot = p === '/' || /\/index\.html$/.test(p);
-    if (!/\/scan\.html$/.test(p) && !isRoot) return;
-    const target = isRoot ? new URL('scan.html', self.registration.scope) : req;
+    // 计算本应用 scope 的根路径（通常 '/'）；只认 scope 直属的 scan.html
+    let scopePath = '/';
+    try { scopePath = new URL(self.registration.scope).pathname || '/'; } catch (err) {}
+    if (!scopePath.endsWith('/')) scopePath += '/';
+    const rootScan = scopePath + 'scan.html';
+    if (p !== rootScan) return;   // '/'、'/index.html'、子目录工具等一律不接管
+    const target = req;
     e.respondWith((async () => {
       const cache = await caches.open(HTML_CACHE);
       const hit = await cache.match(target);
@@ -78,20 +77,7 @@ self.addEventListener('fetch', e => {
     })());
     return;
   }
-  const url = new URL(req.url);
-  if (!FONT_RE.test(url.pathname)) return;
-  e.respondWith((async () => {
-    const cache = await caches.open(FONT_CACHE);
-    const hit = await cache.match(req);
-    if (hit) return hit;
-    try {
-      const res = await fetch(req, { cache: 'force-cache' });
-      if (res && res.ok) cache.put(req, res.clone());
-      return res;
-    } catch (err) {
-      return hit || Response.error();
-    }
-  })());
+  // 【已移除字体缓存分支】非页面请求一律走浏览器默认行为（字体等资源已不走网络）
 });
 // 「待提示新版本」标记：内容哈希存进缓存，页面加载完成后主动询问（REEDEN_CHECK）。
 // 兜底覆盖竞态：SW 后台下载完成早于页面挂好 message 监听器（快网/首次接管时可能发生）。
