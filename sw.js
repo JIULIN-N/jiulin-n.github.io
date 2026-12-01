@@ -1,19 +1,21 @@
 // Reeden 主题预览器 · 字体永久缓存 Service Worker
 // 目的：iOS/安卓「添加到主屏幕」的独立 Web App 不共享浏览器缓存且会被系统清理，
-// 导致每次冷启动重新下载 3.4MB 汇文/0.7MB 方正。这里把字体做 cache-first 永久缓存，
+// 导致每次冷启动重新下载字体。这里把字体做 cache-first 永久缓存，
 // 首次下载后永久命中本地，不再走网络（字体文件不会变，缓存无需失效策略）。
 // 更新页面（scan.html）不受影响：本 SW 只接管字体请求，HTML 仍走网络最新版。
-const FONT_CACHE = 'reeden-fonts-v1';
+const FONT_CACHE = 'reeden-fonts-v2';
 const FONT_RE = /\.(woff2?|ttf|otf)$/i;
-// install 阶段先预缓存方正屏显雅宋（0.7MB，页面启动即用）：首次打开就落盘，
-// 之后主屏幕/离线打开直接命中，不再等网络。汇文 3.4MB 体积大，放到 activate 之后再
-// 后台预缓存（见下）：先接管页面保证首屏流畅，再并行下载字体，用户点海报时通常已就绪。
-self.addEventListener('install', e => {
-  self.skipWaiting();
-  e.waitUntil(caches.open(FONT_CACHE).then(c => c.addAll(['fangzheng.woff2']).catch(() => {})));
-});
+// install 阶段：先接管页面，字体按需加载（用户选中时 fetch）；不做全量预缓存，
+// 避免首屏一次性下载多个字体拖慢打开速度。汇文较大，activate 后再后台预缓存。
+self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil((async () => {
   await self.clients.claim();   // 先接管页面，下面的字体下载不阻塞渲染
+  // 清掉旧版 HTML 缓存：否则升级后慢网仍会把「旧页面」喂给用户，
+  // 表现为「传了新版但手机上还是老样子 / 模板预览还是旧的」。字体缓存保留。
+  try {
+    const oldKeys = await caches.keys();   // 前缀匹配一次清掉所有旧版 HTML 缓存（含 v20/v21 及以后），字体缓存保留
+    for (const k of oldKeys) if (k.indexOf('reeden-html-v') === 0) await caches.delete(k);
+  } catch (err) {}
   // 后台预缓存汇文（3.4MB）：主屏幕是独立存储，必然要重新下一次。
   // 在这里就启动下载（与首屏渲染并行），等用户点海报模板时字体多半已落盘，
   // 页面 fetch 直接命中本地缓存，不再出现「图生成完等半天字体才出来」。
@@ -24,7 +26,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
     }
   } catch (err) {}
 })()));
-const HTML_CACHE = 'reeden-html-v1';
+const HTML_CACHE = 'reeden-html-v63';
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
