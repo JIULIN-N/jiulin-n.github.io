@@ -8,9 +8,11 @@
 //    导致更新一次网站，每台设备都要跨境完整重下 269KB，打开非常慢。已改。
 // 【已移除字体缓存】字体不再从网络分发，全部由用户「＋字体」导入并持久化在 IndexedDB，
 // 无需 SW 缓存。SW 现只负责：页面缓存先行秒开 + 新版本提示。
-// 页面缓存版本号保持不变：activate 只清「非当前版本」的旧缓存，
-// 当前缓存跨版本保留，由 fetch 阶段后台更新内容，因此无需随发布换号。
-const HTML_CACHE = 'reeden-html-v63';
+// 页面缓存版本号：activate 只清「非当前版本」的旧缓存。
+// 【v64 · 防 index 被劫持】升级一次版本号，强制删掉旧版 SW 留下的 v63 缓存——
+// 旧版曾把 /index.html、/ 做 cache-first 缓存，用户改了 index 小工具却仍读到旧内容。
+// 之后保持版本号不变，当前缓存跨版本保留，由 fetch 阶段后台更新内容。
+const HTML_CACHE = 'reeden-html-v64';
 // install 阶段：先接管页面，字体按需加载（用户选中时 fetch）；不做全量预缓存，
 // 避免首屏一次性下载多个字体拖慢打开速度。汇文较大，activate 后再后台预缓存。
 self.addEventListener('install', e => { self.skipWaiting(); });
@@ -26,6 +28,21 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
     // 清掉旧版本残留的字体缓存，释放磁盘
     const fk = await caches.keys();
     for (const k of fk) if (k.indexOf('reeden-fonts-') === 0) await caches.delete(k);
+    // 【防 index 被劫持】把本应用缓存里任何「非 scan.html」的页面条目删掉：
+    // 旧版 SW 曾把 /index.html、/ 存进缓存，导致用户的小工具读到过期内容。
+    // 只遍历本应用自己的 reeden-* 缓存，绝不动其他站点/应用的缓存。
+    const ack = await caches.keys();
+    for (const k of ack) {
+      if (k.indexOf('reeden-') !== 0) continue;
+      const c = await caches.open(k);
+      const keys = await c.keys();
+      for (const r of keys) {
+        try {
+          const p = new URL(r.url).pathname;
+          if (!p.endsWith('/scan.html')) await c.delete(r);   // index.html、/ 等一律清掉
+        } catch (err) {}
+      }
+    }
   } catch (err) {}
 })()));
 self.addEventListener('fetch', e => {
