@@ -2,17 +2,19 @@
 // 目的：iOS/安卓「添加到主屏幕」的独立 Web App 不共享浏览器缓存且会被系统清理，
 // 导致每次冷启动重新下载字体。这里把字体做 cache-first 永久缓存，
 // 首次下载后永久命中本地，不再走网络（字体文件不会变，缓存无需失效策略）。
-// 页面（scan.html）：缓存先行（秒开），后台静默下载最新版并写入缓存；
+// 页面（preview.html）：缓存先行（秒开），后台静默下载最新版并写入缓存；
 // 内容有变化时通知页面弹「发现新版本，点击更新」，点击刷新即切新版。
 // —— 之前是「网络优先 2 秒超时」，且每次 SW 激活都会清空 HTML 缓存：
 //    导致更新一次网站，每台设备都要跨境完整重下 269KB，打开非常慢。已改。
 // 【已移除字体缓存】字体不再从网络分发，全部由用户「＋字体」导入并持久化在 IndexedDB，
 // 无需 SW 缓存。SW 现只负责：页面缓存先行秒开 + 新版本提示。
 // 页面缓存版本号：activate 只清「非当前版本」的旧缓存。
-// 【v64 · 防 index 被劫持】升级一次版本号，强制删掉旧版 SW 留下的 v63 缓存——
+// 【v65 · 入口改名 scan.html → preview.html】升级一次版本号，强制删掉旧版缓存里的
+// /scan.html 条目，让改名干净切换，不残留旧入口。
+// 【v64 · 防 index 被劫持】曾升级版本号强制删掉旧版 SW 留下的 v63 缓存——
 // 旧版曾把 /index.html、/ 做 cache-first 缓存，用户改了 index 小工具却仍读到旧内容。
 // 之后保持版本号不变，当前缓存跨版本保留，由 fetch 阶段后台更新内容。
-const HTML_CACHE = 'reeden-html-v64';
+const HTML_CACHE = 'reeden-html-v65';
 // install 阶段：先接管页面，字体按需加载（用户选中时 fetch）；不做全量预缓存，
 // 避免首屏一次性下载多个字体拖慢打开速度。汇文较大，activate 后再后台预缓存。
 self.addEventListener('install', e => { self.skipWaiting(); });
@@ -28,7 +30,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
     // 清掉旧版本残留的字体缓存，释放磁盘
     const fk = await caches.keys();
     for (const k of fk) if (k.indexOf('reeden-fonts-') === 0) await caches.delete(k);
-    // 【防 index 被劫持】把本应用缓存里任何「非 scan.html」的页面条目删掉：
+    // 【防 index 被劫持】把本应用缓存里任何「非 preview.html」的页面条目删掉：
     // 旧版 SW 曾把 /index.html、/ 存进缓存，导致用户的小工具读到过期内容。
     // 只遍历本应用自己的 reeden-* 缓存，绝不动其他站点/应用的缓存。
     const ack = await caches.keys();
@@ -39,7 +41,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
       for (const r of keys) {
         try {
           const p = new URL(r.url).pathname;
-          if (!p.endsWith('/scan.html')) await c.delete(r);   // index.html、/ 等一律清掉
+          if (!p.endsWith('/preview.html')) await c.delete(r);   // index.html、/ 等一律清掉
         } catch (err) {}
       }
     }
@@ -48,20 +50,20 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
-  // 页面导航：只接管 scan.html（应用本体）。缓存先行秒开，后台下载最新版：
+  // 页面导航：只接管 preview.html（应用本体）。缓存先行秒开，后台下载最新版：
   // 内容有变化 → 记录「待提示」标记 + 通知页面弹「发现新版本，点击更新」，
   // 点击 reload 即用新版（reload 时缓存已写完，立即拿到新版）；内容没变 → 无感。
-  // 【重要 · 不干扰同域其他小工具】本应用的入口只有 scan.html 一个文件：
+  // 【重要 · 不干扰同域其他小工具】本应用的入口只有 preview.html 一个文件：
   //   index.html 这个文件名已被用户用于其他小工具，根路径 '/' 也可能是小工具首页，
   //   所以绝不能接管 '/' 和 '/index.html'，否则会把小工具劫持到主题预览器。
-  //   只精确匹配 scope 直属的 scan.html，其它任何路径一律走浏览器默认行为。
+  //   只精确匹配 scope 直属的 preview.html，其它任何路径一律走浏览器默认行为。
   if (req.mode === 'navigate') {
     const p = new URL(req.url).pathname;
-    // 计算本应用 scope 的根路径（通常 '/'）；只认 scope 直属的 scan.html
+    // 计算本应用 scope 的根路径（通常 '/'）；只认 scope 直属的 preview.html
     let scopePath = '/';
     try { scopePath = new URL(self.registration.scope).pathname || '/'; } catch (err) {}
     if (!scopePath.endsWith('/')) scopePath += '/';
-    const rootScan = scopePath + 'scan.html';
+    const rootScan = scopePath + 'preview.html';
     if (p !== rootScan) return;   // '/'、'/index.html'、子目录工具等一律不接管
     const target = req;
     e.respondWith((async () => {
@@ -118,7 +120,7 @@ self.addEventListener('message', e => {
       const mk = await cache.match(NEWVER_URL);
       if (!mk) return;
       await cache.delete(NEWVER_URL);            // 无论是否提示，标记只消费一次
-      const cur = await cache.match(new URL('scan.html', self.registration.scope).href);
+      const cur = await cache.match(new URL('preview.html', self.registration.scope).href);
       if (!cur) return;
       const txt = await cur.text();
       if (hashStr(txt) === await mk.text() && e.source) {
