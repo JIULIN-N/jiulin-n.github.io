@@ -31,6 +31,8 @@
   .panel-head { padding: 20px 24px 16px; border-bottom: 1px solid var(--ui-line); }
   .panel-head h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
   .panel-head h1 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ui-accent); }
+  .panel-head h1 .ver { font-size: 9px; font-weight: 600; color: #fff; background: var(--ui-accent);
+    padding: 1px 5px; border-radius: 4px; letter-spacing: .3px; }
   .panel-head p { font-size: 12px; color: var(--ui-sub); margin-top: 6px; line-height: 1.5; }
   .panel-body { padding: 18px 24px 30px; overflow-y: auto; flex: 1; }
   .panel-body::-webkit-scrollbar { width: 6px; }
@@ -65,6 +67,14 @@
   .font-item .badge { font-size: 10px; color: var(--ui-sub); background: #f1f2f4; padding: 2px 6px; border-radius: 4px; }
   .font-item .del { color: #b9bdc4; font-size: 15px; line-height: 1; padding: 0 2px; }
   .font-item .del:hover { color: #e0738a; }
+  /* 字体多选勾选框（仅拼接模式显示） */
+  .font-item .chk {
+    width: 15px; height: 15px; flex: none; border: 1.5px solid #d5d8dd; border-radius: 4px;
+    display: none; align-items: center; justify-content: center; cursor: pointer;
+    background: #fff; color: #fff; font-size: 11px; line-height: 1; transition: .15s;
+  }
+  .font-item .chk.on { background: var(--ui-accent); border-color: var(--ui-accent); }
+  body.collage-on .font-item .chk { display: flex; }
 
   label.fld { display: block; font-size: 12px; color: #666b73; margin: 9px 0 5px; }
   input[type=text], textarea {
@@ -85,6 +95,17 @@
   .style-chip:hover { border-color: #e3b7c1; }
   .style-chip.active { border-color: var(--ui-accent); background: var(--ui-accent-soft); color: #c0526c; font-weight: 600; }
   .style-group { width: 100%; font-size: 10px; color: #b0b4bb; margin: 6px 0 0; letter-spacing: .1em; }
+  /* 醒目的排版模式切换 */
+  .mode-switch {
+    width: 100%; display: flex; align-items: center; gap: 8px;
+    padding: 9px 11px; margin-bottom: 10px; border-radius: 10px;
+    background: linear-gradient(135deg, #fdf0f3, #fbe8ee);
+    border: 1px solid #f3d0da;
+  }
+  .mode-switch .ms-label { font-size: 11px; color: #b5657c; font-weight: 600; flex: none; letter-spacing: .05em; }
+  .mode-switch .seg { margin-left: auto; }
+  .mode-switch .seg-btn { padding: 6px 13px; font-size: 12px; }
+  .mode-switch .seg-btn.active { background: #d9667f; }
 
   /* 圆角 / 直角切换 */
   .round-row { display: flex; align-items: center; gap: 12px; margin-top: 13px; }
@@ -256,6 +277,40 @@
     flex-shrink: 0; padding-top: 8px;
   }
   .empty-hint { color: #c9a0ab; font-size: 28px; letter-spacing: 2px; }
+
+  /* ===== 多字拼接长图 ===== */
+  .collage-wrap { position: relative; }
+  .collage {
+    width: 900px; box-sizing: border-box; transform-origin: top left;
+    position: relative; overflow: hidden;
+    background: var(--c-bg, #fff6f7); border: 2px solid var(--c-border, #f4b8c5);
+    border-radius: 18px; padding: 34px 44px 40px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.07);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .collage-bg {
+    position: absolute; inset: 0; z-index: 0; pointer-events: none; display: none;
+    background-size: 100% 100%; background-position: center; background-repeat: no-repeat;
+    opacity: var(--bg-opacity, 1);
+  }
+  .collage.has-bg .collage-bg { display: block; }
+  .collage-rows { position: relative; z-index: 1; }
+  /* 深色样式模板下，拼接文字转浅色（与单卡 disc/ink 一致） */
+  .collage[data-style="disc"] .crow-name, .collage[data-style="ink"] .crow-name { color: #eef1e8; }
+  .collage[data-style="disc"] .crow-line, .collage[data-style="ink"] .crow-line { color: #dfe6d8; }
+  .collage[data-style="disc"] .crow-idx, .collage[data-style="ink"] .crow-idx { color: #9fb09b; }
+  .collage[data-style="disc"] .crow, .collage[data-style="ink"] .crow { border-color: rgba(255,255,255,.16); }
+  .crow { padding: 20px 0; border-bottom: 1px solid var(--c-line, #f0b6c2); }
+  .crow:last-child { border-bottom: none; }
+  .crow-label { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .crow-idx { font-size: calc(var(--c-collage-name-size, 32px) * .5); letter-spacing: 1px; color: var(--c-sub, #d99aab); }
+  .collage.no-seq .crow-idx { display: none; }
+  .crow-name { color: var(--c-title, #d9667f); font-weight: 400; font-size: var(--c-collage-name-size, 32px); letter-spacing: .5px; line-height: 1.3; }
+  .crow-body { color: var(--c-text, #6b5858); }
+  .crow-line { font-size: var(--c-collage-size, 32px); line-height: 1.42; text-align: left; word-break: break-word; }
+  .crow-empty { padding: 70px 0; text-align: center; color: var(--c-sub, #d99aab); font-size: 16px; }
+  .sec-hint { font-size: 11px; color: var(--ui-sub); line-height: 1.5; margin-top: 5px; }
+  .made-by { text-align: center; color: #c9a0ab; font-size: 11px; letter-spacing: 2px; margin-top: 26px; opacity: .8; }
 
   /* ===== 基础风格 ===== */
   .card[data-style="classic"] { border: 2px solid var(--c-border); border-radius: 24px; }
@@ -460,6 +515,157 @@
 
   /* 直角模式：覆盖所有风格的外框圆角（内部装饰元素不受影响） */
   .card[data-round="square"] { border-radius: 0 !important; }
+  .collage[data-round="square"] { border-radius: 0 !important; }
+  /* collage 套用模板 */
+  .collage[data-style="classic"] { border: 2px solid var(--c-border); border-radius: 24px; }
+  /* collage 套用模板 */
+  .collage[data-style="minimal"] { border: none; box-shadow: none; }
+  /* collage 套用模板 */
+  .collage[data-style="double"] { border-radius: 10px; }
+  /* collage 套用模板 */
+  .collage[data-style="double"]::after {
+    content: ""; position: absolute; inset: 12px;
+    border: 1px solid var(--c-border); border-radius: 4px; pointer-events: none;
+  }
+  /* collage 套用模板 */
+  .collage[data-style="corner"] {
+    border: none; box-shadow: none; background-color: var(--c-bg);
+    background-image:
+      linear-gradient(var(--c-border),var(--c-border)),linear-gradient(var(--c-border),var(--c-border)),
+      linear-gradient(var(--c-border),var(--c-border)),linear-gradient(var(--c-border),var(--c-border)),
+      linear-gradient(var(--c-border),var(--c-border)),linear-gradient(var(--c-border),var(--c-border)),
+      linear-gradient(var(--c-border),var(--c-border)),linear-gradient(var(--c-border),var(--c-border));
+    background-size: 34px 3px, 3px 34px, 34px 3px, 3px 34px, 34px 3px, 3px 34px, 34px 3px, 3px 34px;
+    background-position:
+      left 26px top 26px, left 26px top 26px, right 26px top 26px, right 26px top 26px,
+      left 26px bottom 26px, left 26px bottom 26px, right 26px bottom 26px, right 26px bottom 26px;
+    background-repeat: no-repeat;
+  }
+  /* collage 套用模板 */
+  .collage[data-style="paper"] {
+    border: 1px solid var(--c-line); border-left: 4px solid var(--c-title); border-radius: 6px;
+    background: var(--c-bg);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="badge"] { border-radius: 32px; }
+  /* collage 套用模板 */
+  .collage[data-style="vinyl"] {
+    border: none; border-radius: 6px;
+    background: linear-gradient(135deg, var(--c-grad1), var(--c-grad2));
+  }
+  /* collage 套用模板 */
+  .collage[data-style="vinyl"]::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-radial-gradient(circle at 80% 44%, transparent 0 24px, rgba(70,90,70,.05) 24px 25px);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="sleeve"] {
+    border: 1px solid var(--c-line); border-radius: 3px;
+    background: var(--c-bg); box-shadow: 0 6px 24px rgba(0,0,0,.06);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="sleeve"]::before {
+    content: ""; position: absolute; top: 0; left: 0; z-index: 3;
+    width: 130px; height: 32px; background: var(--c-title);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="film"] {
+    border: none; border-radius: 8px;
+    background: linear-gradient(135deg, var(--c-grad1), var(--c-grad2));
+  }
+  /* collage 套用模板 */
+  .collage[data-style="film"]::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 14px; width: 16px; z-index: 1;
+    background: radial-gradient(circle at 8px 13px, transparent 5px, rgba(255,255,255,.55) 5.5px) repeat-y;
+    background-size: 16px 26px; opacity: .9;
+  }
+  /* collage 套用模板 */
+  .collage[data-style="film"]::after {
+    content: ""; position: absolute; top: 0; bottom: 0; right: 14px; width: 16px; z-index: 1;
+    background: radial-gradient(circle at 8px 13px, transparent 5px, rgba(255,255,255,.55) 5.5px) repeat-y;
+    background-size: 16px 26px; opacity: .9;
+  }
+  /* collage 套用模板 */
+  .collage[data-style="disc"] {
+    border: none; border-radius: 8px;
+    background: linear-gradient(140deg, #2f3b34, #1c2620);
+    box-shadow: 0 12px 40px rgba(0,0,0,.16);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="disc"]::before {
+    content: ""; position: absolute; width: 620px; height: 620px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.09); right: -150px; top: -30px;
+    box-shadow: 0 0 0 42px rgba(255,255,255,.025), 0 0 0 84px rgba(255,255,255,.02);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="diagonal"] {
+    border: none; border-radius: 12px;
+    background: linear-gradient(135deg, var(--c-grad1) 0%, var(--c-grad2) 60%, var(--c-border) 100%);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="grid"] {
+    border: 1px solid var(--c-line); border-radius: 6px;
+    background-color: var(--c-bg);
+    background-image:
+      linear-gradient(rgba(130,130,130,.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(130,130,130,.07) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  /* collage 套用模板 */
+  .collage[data-style="dots"] {
+    border: none; border-radius: 20px; background-color: var(--c-bg);
+    background-image: radial-gradient(var(--c-border) 1.5px, transparent 1.5px);
+    background-size: 26px 26px;
+  }
+  /* collage 套用模板 */
+  .collage[data-style="frame"] {
+    border: 6px double var(--c-border); border-radius: 2px; background: var(--c-bg);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="ink"] {
+    border: none; border-radius: 8px;
+    background: linear-gradient(140deg, #2f3b34, #1c2620);
+    box-shadow: 0 12px 40px rgba(0,0,0,.16);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="topbar"] {
+    border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-bg);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="topbar"]::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 12px;
+    background: linear-gradient(90deg, var(--c-title), var(--c-border));
+  }
+  /* collage 套用模板 */
+  .collage[data-style="outline"] {
+    border: 2px solid var(--c-border); border-radius: 16px; background: var(--c-bg);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="outline"]::after {
+    content: ""; position: absolute; inset: 9px;
+    border: 1px solid var(--c-line); border-radius: 9px; pointer-events: none;
+  }
+  /* collage 套用模板 */
+  .collage[data-style="slash"] {
+    border: none; border-radius: 10px; background: var(--c-bg);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="slash"]::before {
+    content: ""; position: absolute; top: 0; right: 0;
+    border-style: solid; border-width: 0 150px 150px 0;
+    border-color: transparent var(--c-grad2) transparent transparent;
+  }
+  /* collage 套用模板 */
+  .collage[data-style="glow"] {
+    border: none; border-radius: 28px;
+    background: linear-gradient(160deg, var(--c-bg), var(--c-grad2));
+    box-shadow: 0 10px 36px rgba(0,0,0,.10), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  /* collage 套用模板 */
+  .collage[data-style="vlines"] {
+    border: 1px solid var(--c-line); border-radius: 4px; background: var(--c-bg);
+    background-image: repeating-linear-gradient(90deg, transparent 0 60px, rgba(130,130,130,.07) 60px 61px);
+  }
 
   /* 右下角实时预览小窗（画中画，可收起/展开） */
   .mini-dock {
@@ -510,11 +716,15 @@
 
   /* PNG 保存浮层（移动端长按保存） */
   .save-mask { position: fixed; inset: 0; background: rgba(20,20,24,.86); z-index: 200;
-    display: none; align-items: center; justify-content: center; flex-direction: column; padding: 20px; }
+    display: none; align-items: center; justify-content: center; flex-direction: column; padding: 20px;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .save-mask.show { display: flex; }
   .save-mask img { max-width: 100%; max-height: 66vh; border-radius: 12px;
-    box-shadow: 0 10px 40px rgba(0,0,0,.4); }
-  .save-mask .save-tip { color: #fff; font-size: 14px; margin: 18px 0 6px; text-align: center; line-height: 1.6; }
+    box-shadow: 0 10px 40px rgba(0,0,0,.4);
+    -webkit-touch-callout: default; -webkit-user-select: none; user-select: none;
+    -webkit-pointer-events: auto; pointer-events: auto; }
+  .save-mask .save-tip { color: #fff; font-size: 14px; margin: 18px 0 6px; text-align: center; line-height: 1.6;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; pointer-events: none; }
   .save-mask .save-tip b { color: #ffd166; }
   .save-mask .save-close { margin-top: 12px; background: #fff; color: #333; border: none;
     padding: 10px 28px; border-radius: 999px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
@@ -531,7 +741,7 @@
 <div class="app">
   <aside class="panel">
     <div class="panel-head">
-      <h1><span class="dot"></span>字体预览工具</h1>
+      <h1><span class="dot"></span>字体预览工具 <span class="ver">2.0</span></h1>
       <p>导入字体文件，实时预览效果，一键导出预览图</p>
     </div>
     <div class="panel-body">
@@ -564,10 +774,24 @@
         </div>
         <label class="fld">底部标识（留空隐藏）</label>
         <input type="text" id="inFooter" value="“ABC abc 123 ！？”">
+        <label class="fld" style="margin-top:10px">多字拼接文案（仅"多字拼接"模式使用）</label>
+        <textarea id="inCollage" rows="3">Every end is a new start. 凡是过往，皆为序章。 “ABC abc 123 ！？”</textarea>
+        <div class="btn-row text-tools">
+          <button class="btn btn-ghost btn-mini" id="btnPunctBreak">标点换行</button>
+          <button class="btn btn-ghost btn-mini" id="btnSeqToggle">隐藏序号</button>
+        </div>
+        <div class="sec-hint">英文、中文、标点写在同一行，按宽度自动换行；点"标点换行"可把标点切到下一行。切到拼接模式后，在字体列表勾选要拼接的字体。</div>
       </div>
 
       <div class="sec">
         <div class="sec-title">3 · 卡片风格</div>
+        <div class="mode-switch" id="modeSwitch">
+          <span class="ms-label">排版模式</span>
+          <div class="seg" id="modeSeg">
+            <button class="seg-btn active" data-mode="card">单张预览</button>
+            <button class="seg-btn" data-mode="collage">多字拼接</button>
+          </div>
+        </div>
         <div class="styles" id="styles"></div>
         <div class="round-row">
           <span class="round-label">卡片边角</span>
@@ -619,9 +843,13 @@
         <div class="sec-title">6 · 导出</div>
         <div class="btn-row">
           <button class="btn btn-primary" id="btnPng">下载 PNG</button>
+          <button class="btn btn-ghost" id="btnBatch">批量保存各字体</button>
           <button class="btn btn-ghost" id="btnReset">恢复默认</button>
         </div>
+        <div class="sec-hint">"批量保存各字体"会为已导入的每个字体分别生成一张独立的预览图。</div>
       </div>
+
+      <div class="made-by">旧林.制作</div>
 
     </div>
   </aside>
@@ -636,6 +864,12 @@
         <div class="card-line"></div>
         <div class="card-body" id="cardBody"></div>
         <div class="card-footer" id="cardFooter"></div>
+      </div>
+    </div>
+    <div class="collage-wrap" id="collageWrap" style="display:none">
+      <div class="collage" id="collage">
+        <div class="collage-bg" id="collageBg"></div>
+        <div class="collage-rows" id="collageRows"></div>
       </div>
     </div>
   </main>
@@ -657,8 +891,11 @@
 <div class="toast" id="toast"></div>
 
 <div class="save-mask" id="saveMask">
-  <img id="saveImg" alt="预览图片">
-  <div class="save-tip">长按上方图片 → 选择「<b>保存到相册</b>」<br>即可保存这张预览图</div>
+  <img id="saveImg" alt="">
+  <div class="save-tip" id="saveTip">长按上方图片 → 选择「<b>保存到相册</b>」<br>即可保存这张预览图</div>
+  <button class="save-close" id="btnSaveShare" style="display:none;background:#3a9d5d;color:#fff">保存到相册 / 文件</button>
+  <button class="save-close" id="btnSaveNext" style="display:none;background:var(--ui-accent);color:#fff">下一张</button>
+  <button class="save-close" id="btnSaveOpen" style="display:none;background:var(--ui-accent);color:#fff">打开大图另存</button>
   <button class="save-close" id="saveClose">关闭</button>
 </div>
 
@@ -751,6 +988,7 @@
     { key: "vlines",   name: "柔雾竖纹" }
   ];
   let themeIdx = 0, styleIdx = 0;
+  let collageMode = false;    // 独立的排版模式：true=多字拼接，false=单张卡片（与样式模板解耦）
   // 自定义配色：从当前主题复制一份，用户改色即写入这里，并激活自定义主题位
   const CUSTOM_THEME = { name: "自定义", swatch: "", bg: "#fff6f7", border: "#f4b8c5", title: "#d9667f", sub: "#d99aab", line: "#f0b6c2", text: "#6b5858", footer: "#c4a0ac", grad: ["#fff2f4", "#f7d9df"] };
   let customActive = false;
@@ -758,13 +996,31 @@
   let bgImg = null;                 // 用户上传的原图
   let bgCroppedImg = null;          // 已确定并同步到背景的裁剪图（900×560，未模糊）
   let bgBakedImg = null;            // 已烘焙模糊的最终背景图（预览与导出共用同一张，保证一致）
-  let cropSrc = null;               // 弹窗内正在编辑的取景矩形 {x,y,w,h}（源图像素，比例锁定 900:560）
+  let cropSrc = null;               // 弹窗内正在编辑的取景矩形 {x,y,w,h}（源图像素，比例按当前画布）
   let committedCrop = null;         // 已确定的取景矩形（重新编辑时在此基础上继续）
-  const CROP_AR = 900 / 560;
+
+  // 当前画布的逻辑尺寸：单卡 900×560，拼接 900×H（H 随字体数变化）。
+  // 取景框与背景烘焙都按此比例，切换模式后重新烘焙即可让自定义背景铺满新画布。
+  function canvasSize() {
+    if (isCollage()) {
+      const col = $("collage");
+      const h = Math.max(1, Math.round(col.offsetHeight || 560));
+      return { w: 900, h };
+    }
+    return { w: 900, h: 560 };
+  }
+  function getCropAR() { const s = canvasSize(); return s.w / s.h; }
+
   const cropCanvas = document.createElement("canvas");
-  cropCanvas.width = 900; cropCanvas.height = 560;
   const cropCtx = cropCanvas.getContext("2d");
   let fonts = [], activeFontId = null, fontSeq = 0;
+  let userPickedFont = false; // 用户是否手动点选过字体：锁定后，后台陆续加载完的字体不得覆盖当前选择
+  let saveObjectUrl = null; // 长按保存浮层当前显示的 Blob URL，重新导出时先回收旧的
+  let shareBlob = null, shareName = "预览.png"; // 供「保存到相册」系统分享面板使用
+  let collageSel = new Set(); // 参与"多字拼接"的字体 id 集合（默认导入即勾选）
+  let lastCardStyle = 0;      // 记住切到拼接前的单卡样式，切回时恢复
+  let collageShowSeq = true;  // 拼接图是否显示每段前的序号
+  let punctBroken = false;    // 标点是否已切到下一行
 
   const $ = id => document.getElementById(id);
   const card = $("card"), cardWrap = $("cardWrap"), stage = $("stage");
@@ -788,15 +1044,22 @@
     const ext = (file.name.split(".").pop() || "").toLowerCase();
     if (!["ttf", "otf", "woff", "woff2"].includes(ext)) { toast("不支持的格式：" + ext); return; }
     try {
+      // 多选字体时多个 addFont 并发执行：id 必须在任何 await 之前固定下来，
+      // 否则每个调用都会在 await 结束后读到同一个已被递增到终值的 fontSeq，
+      // 导致同批字体拿到相同 id、列表里同时显示"使用中"。
+      const id = ++fontSeq;
       const buf = await file.arrayBuffer();
-      const family = "PVFont_" + (++fontSeq);
+      const family = "PVFont_" + id;
       const face = new FontFace(family, buf);
       await face.load();
       document.fonts.add(face);
       await document.fonts.load('40px "' + family + '"', "预览ABC");
-      const item = { id: fontSeq, family, rawName: baseName(file.name) };
-      fonts.push(item); activeFontId = item.id;
-      $("inTitle").value = item.rawName; // 导入/切换字体时标题始终跟随字体名
+      const item = { id, family, rawName: baseName(file.name) };
+      fonts.push(item);
+      collageSel.add(item.id); // 新导入字体默认参与多字拼接
+      // 只有当用户在本次导入后尚未手动点选字体时，才让新加载完的字体自动生效。
+      // 若用户中途已点选，后台陆续加载完的字体不得覆盖当前选择（字体多/加载慢时尤其明显）。
+      if (!userPickedFont) { activeFontId = item.id; $("inTitle").value = item.rawName; }
       renderFontList(); render(); toast("已加载字体：" + item.rawName);
     } catch (e) { toast("字体加载失败：" + file.name); console.error(e); }
   }
@@ -806,15 +1069,24 @@
     fonts.forEach(f => {
       const div = document.createElement("div");
       div.className = "font-item" + (f.id === activeFontId ? " active" : "");
+      const checked = collageSel.has(f.id);
       div.innerHTML =
+        '<span class="chk' + (checked ? " on" : "") + '" title="勾选则参与多字拼接">' + (checked ? "✓" : "") + '</span>' +
         '<span class="fname" style="font-family:\"' + f.family + '\',sans-serif">' + esc(f.rawName) + '</span>' +
         '<span class="badge">' + (f.id === activeFontId ? "使用中" : "点击使用") + '</span><span class="del" title="移除">×</span>';
       div.addEventListener("click", ev => {
+        if (ev.target.classList.contains("chk")) {
+          // 勾选框：只切换是否参与拼接，不改变当前使用字体
+          if (collageSel.has(f.id)) collageSel.delete(f.id); else collageSel.add(f.id);
+          renderFontList(); render();
+          return;
+        }
         if (ev.target.classList.contains("del")) {
           fonts = fonts.filter(x => x.id !== f.id);
+          collageSel.delete(f.id);
           document.fonts.forEach(face => { if (face.family === f.family) document.fonts.delete(face); });
           if (activeFontId === f.id) activeFontId = fonts.length ? fonts[fonts.length - 1].id : null;
-        } else { activeFontId = f.id; $("inTitle").value = f.rawName; }
+        } else { userPickedFont = true; activeFontId = f.id; $("inTitle").value = f.rawName; }
         renderFontList(); render();
       });
       list.appendChild(div);
@@ -898,33 +1170,30 @@
   }
   function applyTheme() {
     const t = currentTheme();
-    card.style.setProperty("--c-bg", t.bg);
-    card.style.setProperty("--c-border", t.border);
-    card.style.setProperty("--c-title", t.title);
-    card.style.setProperty("--c-sub", t.sub);
-    card.style.setProperty("--c-line", t.line);
-    card.style.setProperty("--c-text", t.text);
-    card.style.setProperty("--c-footer", t.footer);
-    card.style.setProperty("--c-grad1", t.grad[0]);
-    card.style.setProperty("--c-grad2", t.grad[1]);
+    const vars = {
+      "--c-bg": t.bg, "--c-border": t.border, "--c-title": t.title,
+      "--c-sub": t.sub, "--c-line": t.line, "--c-text": t.text,
+      "--c-footer": t.footer, "--c-grad1": t.grad[0], "--c-grad2": t.grad[1]
+    };
+    [card, $("collage")].forEach(el => { if (el) for (const k in vars) el.style.setProperty(k, vars[k]); });
     syncMini();
   }
 
   // 取景矩形始终以源图像素表示 {x,y,w,h}，h = w / CROP_AR，并约束在原图内
   function clampSrc(s) {
     const iw = bgImg.naturalWidth, ih = bgImg.naturalHeight;
-    const maxW = Math.min(iw, ih * CROP_AR);
+    const maxW = Math.min(iw, ih * getCropAR());
     const minW = Math.max(24, maxW * 0.12);
     s.w = Math.min(Math.max(s.w, minW), maxW);
-    s.h = s.w / CROP_AR;
+    s.h = s.w / getCropAR();
     s.x = Math.min(Math.max(s.x, 0), iw - s.w);
     s.y = Math.min(Math.max(s.y, 0), ih - s.h);
     return s;
   }
   function defaultCrop() {
     const iw = bgImg.naturalWidth, ih = bgImg.naturalHeight;
-    const w = Math.min(iw, ih * CROP_AR);
-    return clampSrc({ x: (iw - w) / 2, y: (ih - w / CROP_AR) / 2, w });
+    const w = Math.min(iw, ih * getCropAR());
+    return clampSrc({ x: (iw - w) / 2, y: (ih - w / getCropAR()) / 2, w });
   }
 
   // 弹窗中：把当前取景矩形画到白框（不改动背景）
@@ -940,22 +1209,49 @@
     view.style.width = (cropSrc.w * k) + "px";
     view.style.height = (cropSrc.h * k) + "px";
     // 同步"取景大小"滑块：当前宽 / 最大宽
-    const maxW = Math.min(bgImg.naturalWidth, bgImg.naturalHeight * CROP_AR);
+    const maxW = Math.min(bgImg.naturalWidth, bgImg.naturalHeight * getCropAR());
     const pct = Math.round(cropSrc.w / maxW * 100);
     $("sCropSize").value = pct; $("vCropSize").textContent = pct;
   }
 
-  // 点"确定"：把取景矩形裁成 900×560（未模糊），再烘焙模糊
-  function commitCrop() {
-    if (!bgImg || !cropSrc) return;
-    clampSrc(cropSrc);
-    committedCrop = { x: cropSrc.x, y: cropSrc.y, w: cropSrc.w, h: cropSrc.h };
-    cropCtx.clearRect(0, 0, 900, 560);
-    cropCtx.drawImage(bgImg, cropSrc.x, cropSrc.y, cropSrc.w, cropSrc.h, 0, 0, 900, 560);
+  // 把取景矩形裁成"当前画布尺寸"（未模糊），再烘焙模糊。
+  // rect 不传则用 cropSrc；画布变化时可用 committedCrop 重新裁。
+  function cropIntoCanvas(rect) {
+    if (!bgImg || !rect) return;
+    const S = canvasSize();
+    cropCanvas.width = S.w; cropCanvas.height = S.h;
+    cropCtx.clearRect(0, 0, S.w, S.h);
+    cropCtx.drawImage(bgImg, rect.x, rect.y, rect.w, rect.h, 0, 0, S.w, S.h);
     const url = cropCanvas.toDataURL("image/png");
     const img = new Image();
     img.onload = () => { bgCroppedImg = img; bakeBg(); };
     img.src = url;
+  }
+
+  // 点"确定"：提交取景并烘焙
+  function commitCrop() {
+    if (!bgImg || !cropSrc) return;
+    clampSrc(cropSrc);
+    committedCrop = { x: cropSrc.x, y: cropSrc.y, w: cropSrc.w, h: cropSrc.h };
+    cropIntoCanvas(committedCrop);
+  }
+
+  // 画布尺寸变化（切换模式/拼接高度变化）后：按 committedCrop 的中心，
+  // 以新画布比例重新确定取景区域并重烘焙，让背景始终铺满且不拉伸变形。
+  let bgBakedKey = "";
+  function regenBgForCanvas() {
+    if (!bgImg || !committedCrop) return;
+    const key = canvasSize().w + "x" + canvasSize().h;
+    if (key === bgBakedKey) return;
+    bgBakedKey = key;
+    const ar = getCropAR();
+    const cx = committedCrop.x + committedCrop.w / 2;
+    const cy = committedCrop.y + committedCrop.h / 2;
+    const s = { ...committedCrop };
+    s.h = s.w / ar;
+    s.x = cx - s.w / 2; s.y = cy - s.h / 2;
+    clampSrc(s);
+    cropIntoCanvas(s);
   }
 
   // 把当前模糊度烘焙进裁剪图，得到最终背景图；预览和导出共用它，确保像素一致。
@@ -963,11 +1259,12 @@
   function bakeBg() {
     if (!bgCroppedImg) {
       bgBakedImg = null;
-      $("cardBg").style.backgroundImage = "none";
+      bgBakedKey = "";
       applyBg();
       return;
     }
-    const W = 900, H = 560;
+    const S = canvasSize(), W = S.w, H = S.h;
+    bgBakedKey = W + "x" + H;
     const blur = +$("sBgBlur").value;
     const bake = document.createElement("canvas"); bake.width = W; bake.height = H;
     const bctx = bake.getContext("2d");
@@ -1006,17 +1303,26 @@
       bctx.drawImage(cur, pad, pad, W, H, 0, 0, W, H);
     }
     bgBakedImg = bake;
-    $("cardBg").style.backgroundImage = 'url("' + bake.toDataURL("image/png") + '")';
+    bgBakedUrl = bake.toDataURL("image/png");
     applyBg();
   }
 
+  // 把烘焙好的背景图铺到"当前可见画布"（单卡或拼接），两者共用同一张图，保证一致
+  let bgBakedUrl = null;
+  function applyBgToSurface() {
+    const cardEl = card, colEl = $("collage");
+    const bgCard = $("cardBg"), bgCol = $("collageBg");
+    [cardEl, colEl].forEach((el, i) => {
+      if (!el) return;
+      const bgEl = i === 0 ? bgCard : bgCol;
+      if (bgBakedImg && bgEl) { el.classList.add("has-bg"); bgEl.style.backgroundImage = 'url("' + bgBakedUrl + '")'; }
+      else { el.classList.remove("has-bg"); if (bgEl) bgEl.style.backgroundImage = "none"; }
+      el.style.setProperty("--bg-opacity", (+$("sBgOpacity").value / 100).toFixed(2));
+    });
+  }
+
   function applyBg() {
-    if (bgBakedImg) card.classList.add("has-bg");
-    else {
-      $("cardBg").style.backgroundImage = "none";
-      card.classList.remove("has-bg");
-    }
-    card.style.setProperty("--bg-opacity", (+$("sBgOpacity").value / 100).toFixed(2));
+    applyBgToSurface();
     $("vBgOpacity").textContent = $("sBgOpacity").value;
     $("vBgBlur").textContent = $("sBgBlur").value;
     syncMini();
@@ -1025,6 +1331,32 @@
   let lastBodySig = null;
   function render() {
     applyTheme();
+    const colMode = isCollage();
+    document.body.classList.toggle("collage-on", colMode);
+    $("modeSeg").querySelectorAll(".seg-btn").forEach(b =>
+      b.classList.toggle("active", b.dataset.mode === (colMode ? "collage" : "card")));
+    if (colMode) {
+      $("cardWrap").style.display = "none";
+      $("collageWrap").style.display = "";
+      // 拼接图套用当前样式模板与圆角/直角设置
+      $("collage").dataset.style = allStyles()[styleIdx].key;
+      $("collage").dataset.round = card.dataset.round;
+      renderCollage();
+      // 拼接高度可能随字体/字号变化：按新画布比例重新取景烘焙背景
+      if (bgImg && committedCrop) {
+        const k = canvasSize().w + "x" + canvasSize().h;
+        if (k !== bgBakedKey) regenBgForCanvas();
+      }
+      applyBgToSurface();
+      $("stageTip").innerHTML = '正在拼接已勾选的 <b>' + pickedFonts().length + '</b> 款字体 · 样式模板与自定义背景同样生效';
+      return;
+    }
+    $("collageWrap").style.display = "none";
+    $("cardWrap").style.display = "";
+    if (bgImg && committedCrop) {
+      const k = canvasSize().w + "x" + canvasSize().h;
+      if (k !== bgBakedKey) regenBgForCanvas();
+    }
     applyBg();
     card.dataset.style = allStyles()[styleIdx].key;
     const title = $("inTitle").value.trim() || "字体名称";
@@ -1072,7 +1404,10 @@
     syncMini();
   }
 
+  function isCollage() { return collageMode; }
+
   function fitCard() {
+    if (isCollage()) { fitCollage(); return; }
     const pad = 56;
     const availW = Math.max(stage.clientWidth - pad, 200);
     const availH = Math.max(stage.clientHeight - pad - 30, 200);
@@ -1082,17 +1417,110 @@
     cardWrap.style.height = (560 * scale) + "px";
   }
 
+  // ---------- 多字拼接长图 ----------
+  const COLLAGE_DEFAULT = 'Every end is a new start. 凡是过往，皆为序章。 “ABC abc 123 ！？”';
+  // 按换行分成段：段内按空白智能折行，段间强制换行（标点换行按钮即插入/移除段）
+  const collageParas = () => ($("inCollage").value || COLLAGE_DEFAULT).split("\n").map(s => s.trim()).filter(Boolean);
+
+  // 把某个字体的 family 拼成完整 CSS 字体栈
+  function familyStack(family) {
+    return '"' + family + '", "PingFang SC", "Microsoft YaHei", sans-serif';
+  }
+
+  // 离屏测量：把文案按可用宽度折成若干"单行"，DOM 与导出逐行对应，保证一致
+  const wrapCtx = document.createElement("canvas").getContext("2d");
+  function wrapCollageText(paras, family, size, maxW) {
+    wrapCtx.font = size + "px " + family;
+    const lines = [];
+    paras.forEach(para => {
+      const words = para.split(/\s+/).filter(Boolean);
+      let cur = "";
+      words.forEach(w => {
+        const test = cur ? cur + " " + w : w;
+        if (wrapCtx.measureText(test).width <= maxW || !cur) cur = test;
+        else { lines.push(cur); cur = w; }
+      });
+      if (cur) lines.push(cur);
+    });
+    return lines.length ? lines : [""];
+  }
+
+  // 当前勾选参与拼接的字体
+  const pickedFonts = () => fonts.filter(f => collageSel.has(f.id));
+
+  function renderCollage() {
+    const paras = collageParas();
+    const size = +$("sBody").value;
+    const picked = pickedFonts();
+    const rows = $("collageRows");
+    rows.innerHTML = "";
+    if (!fonts.length) {
+      const hint = document.createElement("div");
+      hint.className = "crow-empty";
+      hint.textContent = "尚未导入字体 · 请先导入字体查看多字拼接效果";
+      rows.appendChild(hint);
+    } else if (!picked.length) {
+      const hint = document.createElement("div");
+      hint.className = "crow-empty";
+      hint.textContent = "请在上方字体列表里勾选要拼接的字体";
+      rows.appendChild(hint);
+    } else {
+      picked.forEach((f, i) => {
+        const row = document.createElement("div");
+        row.className = "crow";
+        // 字体名放在这一段句子的上方（名称用该字体渲染，直观看到字形）
+        const label = document.createElement("div");
+        label.className = "crow-label";
+        const idx = document.createElement("span");
+        idx.className = "crow-idx"; idx.textContent = String(i + 1).padStart(2, "0");
+        const nm = document.createElement("span");
+        nm.className = "crow-name"; nm.textContent = f.rawName;
+        nm.style.fontFamily = familyStack(f.family);
+        label.appendChild(idx); label.appendChild(nm);
+        const body = document.createElement("div");
+        body.className = "crow-body";
+        body.style.fontFamily = familyStack(f.family);
+        // 智能折行：英文/中文/标点写在同一行，放不下自动换行；每个视觉行一个节点
+        wrapCollageText(paras, familyStack(f.family), size, 800).forEach(t => {
+          const p = document.createElement("div"); p.className = "crow-line"; p.textContent = t; body.appendChild(p);
+        });
+        row.appendChild(label); row.appendChild(body);
+        rows.appendChild(row);
+      });
+    }
+    // 拼接图：字体名跟随"标题字号"，正文跟随"正文字号"，各自独立
+    const col = $("collage");
+    col.style.setProperty("--c-collage-name-size", $("sTitle").value + "px");
+    col.style.setProperty("--c-collage-size", $("sBody").value + "px");
+    col.style.setProperty("--c-collage-lh", (1 + (+$("sGap").value / 40) * 0.9).toFixed(2));
+    col.classList.toggle("no-seq", !collageShowSeq);
+    col.dataset.round = card.dataset.round;
+    fitCollage();
+    syncMini();
+  }
+
+  function fitCollage() {
+    const pad = 56;
+    const availW = Math.max(stage.clientWidth - pad, 200);
+    const scale = Math.min(availW / 900, 1); // 长图高度不压缩，靠舞台滚动查看
+    const col = $("collage"), wrap = $("collageWrap");
+    col.style.transform = "scale(" + scale + ")";
+    wrap.style.width = (900 * scale) + "px";
+    wrap.style.height = (col.offsetHeight * scale) + "px";
+  }
+
   // 右下角实时预览小窗：克隆主卡片节点（含样式变量/风格/字体/内容），实时镜像
   function syncMini() {
     const holder = $("miniHolder");
     if (!holder) return;
-    const clone = card.cloneNode(true);
+    const src = isCollage() ? $("collage") : card;
+    const clone = src.cloneNode(true);
     clone.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
     clone.removeAttribute("id");
     clone.style.transform = "none";
     clone.style.width = "900px";
-    clone.style.height = "560px";
     clone.style.boxShadow = "none";
+    if (!isCollage()) clone.style.height = "560px";
     holder.innerHTML = "";
     holder.appendChild(clone);
   }
@@ -1114,11 +1542,372 @@
     ctx.textAlign = "center";
   }
 
-  async function exportPNG() {
-    const btn = $("btnPng"); btn.disabled = true; btn.textContent = "生成中…";
+  // ---------- 纯 JS ZIP 打包（store 模式，无第三方依赖） ----------
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(buf) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  // files: [{ name, data:Uint8Array }]，返回 Blob(zip)
+  function makeZip(files) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let offset = 0;
+    files.forEach(f => {
+      const nameBytes = enc.encode(f.name);
+      const crc = crc32(f.data);
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0, true); lv.setUint16(8, 0, true);
+      lv.setUint16(10, 0, true); lv.setUint16(12, 0, true);
+      lv.setUint32(14, crc, true); lv.setUint32(18, f.data.length, true); lv.setUint32(22, f.data.length, true);
+      lv.setUint16(26, nameBytes.length, true); lv.setUint16(28, 0, true);
+      lh.set(nameBytes, 30);
+      parts.push(lh, f.data);
+
+      const ch = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0, true); cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true); cv.setUint16(14, 0, true);
+      cv.setUint32(16, crc, true); cv.setUint32(20, f.data.length, true); cv.setUint32(24, f.data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+      ch.set(nameBytes, 46);
+      central.push(ch);
+      offset += lh.length + f.data.length;
+    });
+    const centralSize = central.reduce((a, b) => a + b.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, eocd], { type: "application/zip" });
+  }
+
+  // 批量保存：为每个已导入字体生成一张独立预览图
+  async function batchSave() {
+    const btn = $("btnBatch");
+    if (!fonts.length) { toast("请先导入字体"); return; }
+    btn.disabled = true; btn.textContent = "生成中…";
+    const prevActive = activeFontId, prevTitle = $("inTitle").value, prevMode = collageMode, prevStyle = styleIdx;
     try {
       await document.fonts.ready;
-      const S = 2, W = 900, H = 560;
+      // 批量保存始终导出单张卡片：临时退出拼接模式，保留用户当前选中的样式模板
+      if (collageMode) { collageMode = false; renderStyles(); }
+      const isMobile = isMobileEnv();
+      const results = [];
+      for (const f of fonts) {
+        activeFontId = f.id;
+        userPickedFont = true;
+        $("inTitle").value = f.rawName;
+        render();
+        await document.fonts.load('40px "' + f.family + '"', "预览ABC");
+        const { cv } = drawCardCanvas();
+        let blob = await canvasToBlob(cv);
+        let fallbackUrl = null;
+        if (!blob) { try { fallbackUrl = cv.toDataURL("image/png"); } catch (e) {} }
+        const safe = f.rawName.replace(/[\\/:*?"<>|]/g, "_").slice(0, 60) || "字体";
+        // 只保留图片结果，不保留大画布 cv，避免字体多时内存累积导致失败
+        results.push({ name: safe + ".png", blob, fallbackUrl });
+        cv.width = cv.height = 0; // 主动释放画布内存
+      }
+      if (isMobile) {
+        // 移动端：逐张弹长按浮层（一次一张，用户长按保存后点“下一张”继续）
+        let idx = 0;
+        const showOne = () => {
+          if (idx >= results.length) { $("saveMask").classList.remove("show"); toast("已全部显示完毕"); return; }
+          const r = results[idx];
+          if (saveObjectUrl) { try { URL.revokeObjectURL(saveObjectUrl); } catch (e) {} saveObjectUrl = null; }
+          if (r.blob) saveObjectUrl = URL.createObjectURL(r.blob);
+          // 更新系统分享数据
+          shareName = r.name;
+          shareBlob = r.blob || null;
+          if (!shareBlob && r.fallbackUrl) {
+            try { const bin = atob(r.fallbackUrl.split(",")[1] || ""); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); shareBlob = new Blob([u8], { type: "image/png" }); } catch (e) {}
+          }
+          const canShareFiles = !!(navigator.share && navigator.canShare && shareBlob && navigator.canShare({ files: [new File([shareBlob], shareName, { type: "image/png" })] }));
+          $("btnSaveShare").style.display = canShareFiles ? "" : "none";
+          const img = $("saveImg"), tip = $("saveTip");
+          tip.innerHTML = '第 <b>' + (idx + 1) + '/' + results.length + '</b> 张 · 长按保存到相册';
+          img.dataset.fallback = r.blob ? "" : r.fallbackUrl;
+          img.onload = () => {
+            $("btnSaveNext").style.display = ""; $("btnSaveOpen").style.display = "";
+            // 提前备好 dataURL 供「打开大图」用
+            setTimeout(() => {
+              try {
+                if (!r.blob && r.fallbackUrl) { img.dataset.full = r.fallbackUrl; return; }
+                const c = document.createElement("canvas");
+                c.width = img.naturalWidth; c.height = img.naturalHeight;
+                c.getContext("2d").drawImage(img, 0, 0);
+                img.dataset.full = c.toDataURL("image/png");
+              } catch (e) {}
+            }, 0);
+          };
+          img.onerror = () => { if (img.dataset.fallback) { const du = img.dataset.fallback; img.dataset.fallback = ""; img.src = du; } };
+          img.src = r.blob ? saveObjectUrl : r.fallbackUrl;
+          $("btnSaveNext").style.display = "none";
+          $("btnSaveOpen").style.display = "none";
+          idx++;
+        };
+        $("saveMask").classList.add("show");
+        $("btnSaveNext").onclick = showOne;
+        $("btnSaveNext").style.display = "none";
+        showOne();
+        toast("共 " + results.length + " 张，逐张长按保存");
+      } else {
+        // 逐张读取字节后打包成 ZIP
+        const packed = [];
+        for (const r of results) {
+          if (r.blob) packed.push({ name: r.name, data: new Uint8Array(await r.blob.arrayBuffer()) });
+          else if (r.fallbackUrl) {
+            const bin = atob(r.fallbackUrl.split(",")[1] || "");
+            const u8 = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            packed.push({ name: r.name, data: u8 });
+          }
+        }
+        const zip = makeZip(packed);
+        const url = URL.createObjectURL(zip);
+        const a = document.createElement("a");
+        a.href = url; a.download = "字体预览合集_" + results.length + "款.zip"; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        toast("已打包 " + results.length + " 张预览图");
+      }
+    } catch (e) { toast("批量保存失败，请重试"); console.error(e); }
+    finally {
+      // 恢复用户此前的状态
+      activeFontId = prevActive; userPickedFont = true; styleIdx = prevStyle; collageMode = prevMode;
+      $("inTitle").value = prevTitle;
+      renderStyles(); render();
+      btn.disabled = false; btn.textContent = "批量保存各字体";
+    }
+  }
+
+  // 是否为移动/内嵌 WebView 环境（放宽判断：iOS 内嵌浏览器 UA 常不含 iPhone，screen 也可能虚高）
+  function isMobileEnv() {
+    const ua = navigator.userAgent || "";
+    if (/Android|iPhone|iPad|iPod|Mobile|MicroMessenger|WeChat|QQ|QQBrowser|UCBrowser/i.test(ua)) return true;
+    if ("ontouchstart" in window || navigator.maxTouchPoints > 0) return true;
+    if (window.webkit && window.webkit.messageHandlers) return true; // iOS WKWebView 注入对象
+    return false;
+  }
+
+  // 导出倍率：单卡固定 3×；拼接长图随高度自动降倍率，控制总像素在安全范围，
+  // 避免字体一多画布过高导致 iOS WebView 的 toBlob 卡死 / OOM（这正是"字体多保存失败"的根因）。
+  const MAX_EXPORT_PIXELS = 5.2e6;
+  function scaleForSize(logicalW, logicalH) {
+    const base = 3;
+    const maxScale = Math.sqrt(MAX_EXPORT_PIXELS / (logicalW * logicalH));
+    return Math.max(1, Math.min(base, +maxScale.toFixed(2)));
+  }
+
+  // 把画布稳妥地转成 Blob（带超时回退）：iOS WebView 对大画布 toBlob 可能不回调
+  function canvasToBlob(cv) {
+    return new Promise(resolve => {
+      let settled = false;
+      const done = b => { if (!settled) { settled = true; resolve(b); } };
+      const timer = setTimeout(() => done(null), 2500); // 2.5 秒还没好就判失败，走 dataURL 兜底
+      try {
+        cv.toBlob(b => { clearTimeout(timer); done(b); }, "image/png");
+      } catch (e) { clearTimeout(timer); done(null); }
+    });
+  }
+
+  // 统一的图片交付入口：移动端弹长按浮层，桌面端 a[download]；两路都有 dataURL / 打开大图兜底
+  async function deliverCanvas(cv, filename) {
+    const mobile = isMobileEnv();
+    // 先尝试 Blob（浮层长按体验更好）；失败/超时则用 dataURL 兜底
+    let blob = await canvasToBlob(cv);
+    let dataUrl = null;
+    if (!blob) {
+      try { dataUrl = cv.toDataURL("image/png"); } catch (e) {}
+      if (!dataUrl || dataUrl === "data:,") { toast("图片生成失败，请重试"); return; }
+    }
+    const src = blob ? null : dataUrl; // 浮层优先用 blob URL，避免部分 WebView 对 data: 图片长按无菜单
+
+    if (mobile) {
+      if (saveObjectUrl) { try { URL.revokeObjectURL(saveObjectUrl); } catch (e) {} saveObjectUrl = null; }
+      if (blob) saveObjectUrl = URL.createObjectURL(blob);
+      // 备好系统分享所需的数据（iOS 弹出「存储到文件/保存到照片」面板）
+      shareName = filename;
+      if (!blob && dataUrl) {
+        try { const bin = atob(dataUrl.split(",")[1] || ""); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); shareBlob = new Blob([u8], { type: "image/png" }); }
+        catch (e) { shareBlob = null; }
+      } else shareBlob = blob;
+      const canShareFiles = !!(navigator.share && navigator.canShare && shareBlob && navigator.canShare({ files: [new File([shareBlob], shareName, { type: "image/png" })] }));
+      $("btnSaveShare").style.display = canShareFiles ? "" : "none";
+      const img = $("saveImg"), tip = $("saveTip");
+      tip.textContent = "图片生成中…";
+      $("btnSaveNext").style.display = "none";
+      $("btnSaveOpen").style.display = "none";
+      $("saveMask").classList.add("show");
+      // 记录最终可用的图片地址，供"打开大图"兜底
+      img.dataset.fallback = blob ? "" : dataUrl;
+      img.onload = () => {
+        tip.innerHTML = '长按上方图片 → 选择「<b>保存到相册</b>」<br>即可保存这张预览图';
+        $("btnSaveOpen").style.display = "";
+        toast("长按图片保存到相册");
+        // 提前备好 dataURL，供「打开大图」用（blob URL 在新文档可能受 origin 限制）
+        setTimeout(() => { try { img.dataset.full = cv.toDataURL("image/png"); } catch (e) {} }, 0);
+      };
+      img.onerror = () => {
+        // Blob URL 若加载失败，退回 dataURL 再试一次
+        if (img.dataset.fallback) {
+          const du = img.dataset.fallback; img.dataset.fallback = "";
+          img.src = du;
+        } else {
+          tip.textContent = "图片加载失败，点「打开大图另存」试试";
+          $("btnSaveOpen").style.display = "";
+        }
+      };
+      img.src = blob ? saveObjectUrl : dataUrl;
+    } else {
+      // 桌面：优先 Blob URL，失败用 dataURL，均带 download 属性
+      const href = blob ? URL.createObjectURL(blob) : dataUrl;
+      const a = document.createElement("a");
+      a.download = filename; a.href = href; a.click();
+      if (blob) setTimeout(() => { try { URL.revokeObjectURL(href); } catch (e) {} }, 8000);
+      toast("PNG 已导出");
+    }
+  }
+
+  // 导出多字拼接长图：画布尺寸随字体数量变化，内容与预览 DOM 一一对应
+  async function exportCollagePNG(title) {
+    const W = 900;
+    const col = $("collage");
+    const H = col.offsetHeight;
+    const S = scaleForSize(W, H);
+    const cv = document.createElement("canvas");
+    cv.width = W * S; cv.height = H * S;
+    const ctx = cv.getContext("2d"); ctx.scale(S, S);
+    const t = currentTheme();
+
+    // 背景：与预览一致（套用当前样式模板的底色/渐变/纹理 + 边框 + 自定义背景图）
+    const style = allStyles()[styleIdx].key;
+    const isInk = (style === "disc" || style === "ink");
+    let radius = { classic:24, minimal:0, double:10, corner:0, paper:6, badge:32, vinyl:6, sleeve:3, film:8, disc:8, ink:8, diagonal:12, grid:6, dots:20, frame:2, topbar:8, outline:16, slash:10, glow:28, vlines:4 }[style] ?? 18;
+    if (col.dataset.round === "square") radius = 0;
+    const hasBorder = ["classic", "double", "paper", "badge", "sleeve", "grid", "frame", "topbar", "outline", "vlines"].includes(style);
+    roundRectPath(ctx, 1, 1, W - 2, H - 2, radius);
+    if (style === "vinyl" || style === "film") {
+      const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, t.grad[0]); g.addColorStop(1, t.grad[1]); ctx.fillStyle = g;
+    } else if (style === "diagonal") {
+      const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, t.grad[0]); g.addColorStop(.6, t.grad[1]); g.addColorStop(1, t.border); ctx.fillStyle = g;
+    } else if (isInk) {
+      const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#2f3b34"); g.addColorStop(1, "#1c2620"); ctx.fillStyle = g;
+    } else if (style === "glow") {
+      const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, t.bg); g.addColorStop(1, t.grad[1]); ctx.fillStyle = g;
+    } else ctx.fillStyle = t.bg;
+    ctx.fill();
+    if (hasBorder) { ctx.lineWidth = style === "frame" ? 6 : 1; ctx.strokeStyle = t.border; ctx.stroke(); }
+
+    ctx.save();
+    roundRectPath(ctx, 1, 1, W - 2, H - 2, radius); ctx.clip();
+
+    // 自定义背景图（与预览同一张烘焙图，按当前画布比例）
+    if (bgBakedImg) {
+      ctx.save();
+      ctx.globalAlpha = +$("sBgOpacity").value / 100;
+      ctx.drawImage(bgBakedImg, 0, 0, W, H);
+      ctx.restore();
+    }
+
+    // 纹理：与单卡同款算法
+    if (style === "paper") { ctx.fillStyle = t.title; ctx.fillRect(0, 0, 4, H); }
+    else if (style === "vinyl") {
+      ctx.strokeStyle = "rgba(70,90,70,.05)"; ctx.lineWidth = 1;
+      for (let r = 24; r < W + H; r += 25) { ctx.beginPath(); ctx.arc(W * 0.8, H * 0.44, r, 0, Math.PI * 2); ctx.stroke(); }
+    } else if (style === "film") {
+      ctx.fillStyle = "rgba(255,255,255,.6)";
+      for (let y = 13; y < H; y += 26) { ctx.beginPath(); ctx.arc(22, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(W - 22, y, 5, 0, Math.PI * 2); ctx.fill(); }
+    } else if (style === "disc") {
+      ctx.strokeStyle = "rgba(255,255,255,.09)"; ctx.lineWidth = 1;
+      [310, 352, 394].forEach(r => { ctx.beginPath(); ctx.arc(W - 150, 250, r, 0, Math.PI * 2); ctx.stroke(); });
+    } else if (style === "grid") {
+      ctx.strokeStyle = "rgba(130,130,130,.07)"; ctx.lineWidth = 1;
+      for (let x = 48; x < W; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 48; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    } else if (style === "vlines") {
+      ctx.fillStyle = "rgba(130,130,130,.07)"; for (let x = 60; x < W; x += 60) ctx.fillRect(x, 0, 1, H);
+    } else if (style === "dots") {
+      ctx.fillStyle = t.border;
+      for (let x = 13; x < W; x += 26) for (let y = 13; y < H; y += 26) { ctx.beginPath(); ctx.arc(x, y, 1.5, 0, Math.PI * 2); ctx.fill(); }
+    } else if (style === "slash") {
+      ctx.fillStyle = t.grad[1]; ctx.beginPath(); ctx.moveTo(W, 0); ctx.lineTo(W, 150); ctx.lineTo(W - 150, 0); ctx.closePath(); ctx.fill();
+    } else if (style === "topbar") {
+      const g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, t.title); g.addColorStop(1, t.border);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, 12);
+    }
+    if (style === "sleeve") { ctx.fillStyle = t.title; ctx.fillRect(0, 0, 130, 32); }
+
+    // 依赖 DOM 的真实布局：按实际缩放比还原到 900 宽坐标系
+    const cRect = col.getBoundingClientRect();
+    const inv = (cRect.width && col.offsetWidth) ? (col.offsetWidth / cRect.width) : 1;
+    function box(el) {
+      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      return {
+        x: (r.left - cRect.left) * inv, y: (r.top - cRect.top) * inv,
+        w: r.width * inv, h: r.height * inv,
+        cx: ((r.left - cRect.left) + r.width / 2) * inv,
+        cy: ((r.top - cRect.top) + r.height / 2) * inv,
+        color: cs.color, font: cs.fontFamily, size: parseFloat(cs.fontSize),
+        visible: cs.display !== "none" && r.width > 0 && r.height > 0
+      };
+    }
+    ctx.textBaseline = "middle"; ctx.textAlign = "center";
+
+    // 每个字体一段
+    const rows = [...col.querySelectorAll(".crow")];
+    rows.forEach(row => {
+      const lineEl = row.querySelector(".crow-label");
+      if (lineEl && box(lineEl).visible) {
+        // 分隔线（每行顶部）
+        const rb = box(row);
+        ctx.fillStyle = t.line; ctx.fillRect(44, rb.y, W - 88, 1);
+        // 序号 + 字体名：左对齐绘制
+        const idx = row.querySelector(".crow-idx"), nm = row.querySelector(".crow-name");
+        ctx.textAlign = "left";
+        const ib = box(idx), nb = box(nm);
+        if (ib.visible) { ctx.fillStyle = ib.color; ctx.font = ib.size + "px " + ib.font; ctx.fillText(idx.textContent, ib.x, ib.cy); }
+        const nw = parseInt(getComputedStyle(nm).fontWeight);
+        ctx.fillStyle = nb.color; ctx.font = (nw >= 600 ? "700 " : "") + nb.size + "px " + nb.font; ctx.fillText(nm.textContent, nb.x, nb.cy);
+        ctx.textAlign = "center";
+      }
+      const body = row.querySelector(".crow-body");
+      if (!body || !box(body).visible) return;
+      [...body.querySelectorAll(".crow-line")].forEach(p => {
+        const pb = box(p);
+        if (!pb.visible) return;
+        ctx.fillStyle = pb.color;
+        const weight = getComputedStyle(p).fontWeight;
+        ctx.font = (parseInt(weight) >= 600 ? "600 " : "") + pb.size + "px " + pb.font;
+        ctx.textAlign = "left";
+        ctx.fillText(p.textContent, pb.x, pb.cy, W - 88);
+        ctx.textAlign = "center";
+      });
+    });
+    ctx.restore();
+    // 内框装饰
+    if (style === "double") { roundRectPath(ctx, 13, 13, W - 26, H - 26, 5); ctx.strokeStyle = t.border; ctx.lineWidth = 1; ctx.stroke(); }
+    if (style === "outline") { roundRectPath(ctx, 11, 11, W - 22, H - 22, 9); ctx.strokeStyle = t.line; ctx.lineWidth = 1; ctx.stroke(); }
+    return cv;
+  }
+
+  // 绘制当前卡片 DOM 到离屏 canvas（不触发下载），单张导出与批量保存共用。
+  function drawCardCanvas() {
+      const S = 3, W = 900, H = 560;
       const cv = document.createElement("canvas");
       cv.width = W * S; cv.height = H * S;
       const ctx = cv.getContext("2d"); ctx.scale(S, S);
@@ -1266,20 +2055,20 @@
       // 内框装饰
       if (style === "double") { roundRectPath(ctx, 13, 13, 874, 534, 5); ctx.strokeStyle = t.border; ctx.lineWidth = 1; ctx.stroke(); }
       if (style === "outline") { roundRectPath(ctx, 11, 11, 878, 538, 9); ctx.strokeStyle = t.line; ctx.lineWidth = 1; ctx.stroke(); }
+    return { cv, title };
+  }
 
-      const dataUrl = cv.toDataURL("image/png");
-      const isMobile = /Android|iPhone|iPad|iPod|Mobile|MicroMessenger/i.test(navigator.userAgent) || ("ontouchstart" in window && Math.min(screen.width, screen.height) < 820);
-      if (isMobile) {
-        // 移动端 WebView 里 a[download]+dataURL 会触发页面跳转，改为弹出图片长按保存
-        $("saveImg").src = dataUrl;
-        $("saveMask").classList.add("show");
-        toast("长按图片保存到相册");
-      } else {
-        const a = document.createElement("a");
-        a.download = title + "_预览.png";
-        a.href = dataUrl; a.click();
-        toast("PNG 已导出");
+  async function exportPNG() {
+    const btn = $("btnPng"); btn.disabled = true; btn.textContent = "生成中…";
+    try {
+      await document.fonts.ready;
+      if (isCollage()) {
+        const cv = await exportCollagePNG($("inTitle").value.trim() || "字体样张");
+        await deliverCanvas(cv, "多字拼接_预览.png");
+        return;
       }
+      const { cv, title } = drawCardCanvas();
+      await deliverCanvas(cv, title + "_预览.png");
     } catch (e) { toast("导出失败，请重试"); console.error(e); }
     finally { btn.disabled = false; btn.textContent = "下载 PNG"; }
   }
@@ -1287,13 +2076,47 @@
   // ---------- 事件 ----------
   const drop = $("drop"), fileInput = $("fileInput");
   drop.addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", e => { Array.from(e.target.files).forEach(addFont); fileInput.value = ""; });
+  fileInput.addEventListener("change", e => { userPickedFont = false; Array.from(e.target.files).forEach(addFont); fileInput.value = ""; });
   ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) Array.from(e.dataTransfer.files).forEach(addFont); });
+  drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) { userPickedFont = false; Array.from(e.dataTransfer.files).forEach(addFont); } });
 
-  ["inTitle", "inSub", "inBody", "inFooter"].forEach(id => $(id).addEventListener("input", render));
+  ["inTitle", "inSub", "inBody", "inFooter", "inCollage"].forEach(id => $(id).addEventListener("input", render));
   ["sTitle", "sSub", "sBody", "sGap", "sFooter"].forEach(id => $(id).addEventListener("input", render));
+  $("btnBatch").addEventListener("click", batchSave);
+
+  // 排版模式切换：单张预览 / 多字拼接
+  $("modeSeg").addEventListener("click", e => {
+    const btn = e.target.closest(".seg-btn"); if (!btn) return;
+    collageMode = (btn.dataset.mode === "collage");
+    renderStyles(); render();
+  });
+
+  // 标点换行：把文案里的标点段切到下一行，再点则并回。
+  // 以引号内的 ABC 数字标点块为界（如 "ABC abc 123 ！？"），在其前插入/移除换行。
+  $("btnPunctBreak").addEventListener("click", () => {
+    const el = $("inCollage");
+    let v = el.value || COLLAGE_DEFAULT;
+    const m = v.match(/[“"][A-Za-z]{3}\b/); // 定位标点块起点（"ABC）
+    if (!m) { toast("文案里未找到标点段"); return; }
+    const at = m.index;
+    if (punctBroken) {
+      v = v.replace(/\n\s*/g, " ");           // 并回同一行
+      punctBroken = false;
+    } else {
+      v = v.slice(0, at).replace(/\s+$/, "") + "\n" + v.slice(at).trim(); // 标点另起一行
+      punctBroken = true;
+    }
+    el.value = v;
+    render();
+  });
+
+  // 序号显示/隐藏
+  $("btnSeqToggle").addEventListener("click", () => {
+    collageShowSeq = !collageShowSeq;
+    $("btnSeqToggle").textContent = collageShowSeq ? "隐藏序号" : "显示序号";
+    render();
+  });
 
   // 自定义配色：以"当前所见主题"为基底拷入 CUSTOM_THEME，再应用本次改动并切到自定义。
   // 切预设后调色盘显示预设色，此时改色 = 预设色 + 本次改动；
@@ -1345,7 +2168,7 @@
     e.target.value = "";
   });
   $("btnClearBg").addEventListener("click", () => {
-    bgImg = null; bgCroppedImg = null; bgBakedImg = null; cropSrc = null; committedCrop = null;
+    bgImg = null; bgCroppedImg = null; bgBakedImg = null; bgBakedUrl = null; bgBakedKey = ""; cropSrc = null; committedCrop = null;
     $("cropImg").src = ""; closeCrop();
     $("btnEditCrop").style.display = "none";
     $("bgName").textContent = "未选择 · 支持 JPG / PNG / WEBP";
@@ -1370,7 +2193,7 @@
   $("btnCropCancel").addEventListener("click", () => {
     // 取消不改变已提交的背景；若从未提交则清除未应用的图片
     if (!committedCrop) {
-      bgImg = null; bgCroppedImg = null; bgBakedImg = null; cropSrc = null; $("cropImg").src = "";
+      bgImg = null; bgCroppedImg = null; bgBakedImg = null; bgBakedUrl = null; bgBakedKey = ""; cropSrc = null; $("cropImg").src = "";
       $("bgName").textContent = "未选择 · 支持 JPG / PNG / WEBP";
       applyBg();
     } else if (cropSrc) {
@@ -1418,9 +2241,9 @@
         if (right) { nw = s.w + dx; }
         else { nw = s.w - dx; }
         // 由 w 推出 h，保持中心或对角：锚点固定在相反的角
-        const maxW = Math.min(iw, ih * CROP_AR);
+        const maxW = Math.min(iw, ih * getCropAR());
         nw = Math.min(Math.max(nw, Math.max(24, maxW * 0.12)), maxW);
-        const nh = nw / CROP_AR;
+        const nh = nw / getCropAR();
         const anchorX = right ? s.x : s.x + s.w;  // 左角 or 右角固定
         const anchorY = bottom ? s.y : s.y + s.h; // 上角 or 下角固定
         nx = right ? anchorX : anchorX - nw;
@@ -1439,10 +2262,10 @@
   // 取景大小滑块：改宽度、保持矩形中心
   $("sCropSize").addEventListener("input", e => {
     if (!bgImg || !cropSrc) return;
-    const maxW = Math.min(bgImg.naturalWidth, bgImg.naturalHeight * CROP_AR);
+    const maxW = Math.min(bgImg.naturalWidth, bgImg.naturalHeight * getCropAR());
     const cx = cropSrc.x + cropSrc.w / 2, cy = cropSrc.y + cropSrc.h / 2;
     cropSrc.w = maxW * (+e.target.value / 100);
-    cropSrc.h = cropSrc.w / CROP_AR;
+    cropSrc.h = cropSrc.w / getCropAR();
     cropSrc.x = cx - cropSrc.w / 2; cropSrc.y = cy - cropSrc.h / 2;
     clampSrc(cropSrc);
     $("vCropSize").textContent = e.target.value;
@@ -1468,8 +2291,86 @@
   });
 
   $("btnPng").addEventListener("click", exportPNG);
-  $("saveClose").addEventListener("click", () => $("saveMask").classList.remove("show"));
-  $("saveMask").addEventListener("click", e => { if (e.target === $("saveMask")) $("saveMask").classList.remove("show"); });
+  // 系统分享面板：把图片作为文件交给系统，iOS 会出现「存储到文件 / 保存到照片」等选项
+  $("btnSaveShare").addEventListener("click", async () => {
+    if (!shareBlob) { toast("图片尚未准备好"); return; }
+    const file = new File([shareBlob], shareName, { type: "image/png" });
+    try {
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "字体预览图" });
+        toast("已调起系统保存");
+      } else {
+        toast("当前环境不支持，请长按图片保存");
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") { /* 用户取消，不提示 */ }
+      else toast("保存未完成，请长按图片保存");
+    }
+  });
+  $("saveClose").addEventListener("click", () => { clearOpenBigFallback(); $("saveMask").classList.remove("show"); });
+  $("saveMask").addEventListener("click", e => { if (e.target === $("saveMask")) { clearOpenBigFallback(); $("saveMask").classList.remove("show"); } });
+  // 备用：新窗口打开一个自带「返回」按钮的中转页（内含图片，可长按保存）。
+  // 直接打开裸图片没有导航栏/返回键，用户会被困住，所以包一层 HTML。
+  $("btnSaveOpen").addEventListener("click", () => {
+    const img = $("saveImg");
+    // 优先用提前备好的 dataURL（跨文档稳定），否则退回当前 src。全程同步，保证 window.open 在用户手势内。
+    const url = img.dataset.full || img.src || img.dataset.fallback;
+    if (!url) { toast("图片尚未生成"); return; }
+
+    const html = '<!doctype html><html lang="zh"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width,initial-scale=1"><title>预览图</title>'
+      + '<style>'
+      + '*{box-sizing:border-box}html,body{margin:0;padding:0;background:#141418;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}'
+      + '.bar{position:sticky;top:0;z-index:2;width:100%;display:flex;align-items:center;gap:12px;padding:12px 16px;background:#1e1e24}'
+      + '.bar button{background:#e5738a;color:#fff;border:none;border-radius:999px;padding:10px 22px;font-size:15px;font-weight:600;cursor:pointer}'
+      + '.bar span{font-size:12px;color:#aaa}'
+      + '.wrap{width:100%;display:flex;align-items:center;justify-content:center;padding:16px}'
+      + '.wrap img{max-width:100%;max-height:76vh;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.5);-webkit-touch-callout:default}'
+      + '.tip{font-size:12px;color:#bbb;text-align:center;line-height:1.6;padding:0 16px 28px}'
+      + '</style></head><body>'
+      + '<div class="bar"><button id="backBtn">← 返回预览工具</button><span>长按图片保存到相册</span></div>'
+      + '<div class="wrap"><img src="' + url + '" alt="预览图"></div>'
+      + '<div class="tip">长按上方图片 → 选择「保存到相册」<br>保存后点左上角返回</div>'
+      + '<script>'
+      + 'document.getElementById("backBtn").onclick=function(){'
+      + '  var closed=false;'
+      + '  try{ if(window.opener){ window.close(); closed=true; } }catch(e){}'
+      + '  if(!closed){ try{ history.length>1 ? history.back() : window.close(); }catch(e){} }'
+      + '  setTimeout(function(){ try{ window.close(); }catch(e){} },400);'
+      + '};'
+      + '<\/script></body></html>';
+    const htmlBlob = new Blob([html], { type: "text/html" });
+    const objUrl = URL.createObjectURL(htmlBlob);
+    let w = null;
+    try { w = window.open(objUrl, "_blank"); } catch (e) {}
+    if (w) {
+      setTimeout(() => { try { URL.revokeObjectURL(objUrl); } catch (e) {} }, 120000);
+      return;
+    }
+    // 兜底：脚本弹窗被拦截时，在保存浮层里放一个真实的<a>链接（用户手势点击可打开）。
+    // 关键：先清掉上一次残留的兜底层，避免返回后黑屏覆盖。
+    let extra = document.getElementById("openBigFallback");
+    if (extra) extra.remove();
+    extra = document.createElement("a");
+    extra.id = "openBigFallback";
+    extra.href = objUrl; extra.target = "_blank"; extra.rel = "noopener";
+    extra.textContent = "点此打开大图（新页面）";
+    extra.style.cssText = "display:block;margin:10px auto 0;padding:10px 20px;background:#e5738a;color:#fff;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none";
+    $("saveMask").insertBefore(extra, $("saveClose"));
+    toast("弹窗被拦截，请点上方的「点此打开大图」");
+  });
+
+  // 从新页面返回 / 重新进入页面时，清理可能残留的兜底链接或旧版全屏覆盖层，避免遮住浮层
+  function clearOpenBigFallback() {
+    const el = document.getElementById("openBigFallback");
+    if (el) el.remove();
+    // 清掉旧版本可能残留的全屏「打开大图」覆盖层
+    document.querySelectorAll("body > a[target=_blank]").forEach(a => {
+      if (a.textContent === "打开大图") a.remove();
+    });
+  }
+  window.addEventListener("pageshow", clearOpenBigFallback);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) clearOpenBigFallback(); });
   const SAMPLE_TEXTS = [
     "我想成为你的归宿，你永不离开的地方。\n但爱并非一个地点，而是一个方向。\n它是一个动词，而非名词。那是一场无尽的生成之旅。\n——珍妮特·温特森《苹果笔记本》",
     "一只鸟的影子那么快地掠过我，\n仿佛我的整个一生，\n都被它这匆匆一瞥给说尽了。",
@@ -1498,20 +2399,26 @@
     $("inSub").value = "—— 字体预览 ——";
     $("inBody").value = "我想成为你的归宿，你永不离开的地方。\n但爱并非一个地点，而是一个方向。\n它是一个动词，而非名词。那是一场无尽的生成之旅。\n——珍妮特·温特森《苹果笔记本》";
     $("inFooter").value = "“ABC abc 123 ！？”";
+    $("inCollage").value = COLLAGE_DEFAULT;
+    punctBroken = false; collageShowSeq = true;
+    $("btnSeqToggle").textContent = "隐藏序号";
     $("sTitle").value = 54; $("sSub").value = 19; $("sBody").value = 33;
     $("sGap").value = 16; $("sFooter").value = 25;
     $("sBgOpacity").value = 55; $("sBgBlur").value = 0;
-    bgImg = null; bgCroppedImg = null; bgBakedImg = null; cropSrc = null; committedCrop = null;
+    bgImg = null; bgCroppedImg = null; bgBakedImg = null; bgBakedUrl = null; bgBakedKey = ""; cropSrc = null; committedCrop = null;
     $("sCropSize").value = 100; $("vCropSize").textContent = "100";
     $("cropImg").src = ""; closeCrop();
     $("btnEditCrop").style.display = "none";
     $("cardBg").style.backgroundImage = "none";
     $("bgName").textContent = "未选择 · 支持 JPG / PNG / WEBP";
     themeIdx = 0; styleIdx = 0; customActive = false;
+    collageMode = false;
+    lastCardStyle = 0;
+    collageSel = new Set(fonts.map(f => f.id)); // 恢复默认：所有字体都参与拼接
     card.dataset.round = "round";
     $("roundSeg").querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.dataset.round === "round"));
     resetCustomTheme();
-    renderThemes(); syncColorInputs(); renderStyles(); render();
+    renderThemes(); syncColorInputs(); renderFontList(); renderStyles(); render();
     toast("已恢复默认设置");
   });
   window.addEventListener("resize", fitCard);
