@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1116a-->
+<!--hb:build-b1210a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1293,7 +1293,11 @@ html[data-theme="dark"] .viewer iframe{background:#12141f}
 .imp-row .ico{width:36px;height:36px;border-radius:12px;flex:none;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand);font-size:11px;font-weight:700}
 .imp-row .txt{flex:1;min-width:0}
 .imp-row .t1{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.imp-row .t2{font-size:11.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.imp-row .t2{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text-3)}
+.imp-row .t2 .imp-fn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.imp-row .imp-name-input{width:100%;font-size:13.5px;font-weight:600;color:var(--text);font-family:inherit;background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;margin:-3px -6px 1px;outline:none}
+.imp-row .imp-name-input:hover,.imp-row .imp-name-input:focus{border-color:var(--line-2);background:var(--bg-1,var(--bg))}
+.imp-row .imp-name-swap{flex:none;font-size:11px;color:var(--brand);font-weight:600;white-space:nowrap;border:1px solid color-mix(in srgb,var(--brand) 35%,var(--line));background:var(--brand-soft);border-radius:999px;padding:2px 9px;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent}
 .imp-row .sz{font-size:11.5px;color:var(--text-3);flex:none;font-variant-numeric:tabular-nums}
 
 .menu{position:fixed;z-index:90;min-width:190px;background:var(--bg-2);border:1px solid var(--line);
@@ -1684,7 +1688,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v3",BUILD_ID="b1116a",VER_LABEL="3.5";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
+var APP_VER="v3",BUILD_ID="b1210a",VER_LABEL="3.6";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -4236,7 +4240,10 @@ function readFiles(files){
           res({file:f,boxList:boxItems,folderList:(seed.settings&&seed.settings.folders)||[]});
           return;
         }
-        res({file:f,html:html,name:guessName(html,f.name),desc:guessDesc(html),size:f.size});
+        /* 默认用文件名命名，title 作为备用候选（导入预览里可点一下切换） */
+        res({file:f,html:html,name:(f.name.replace(/\.html?$/i,"")||guessName(html,f.name)),
+          titleName:(function(){var t=guessName(html,f.name);return t&&t!==f.name.replace(/\.html?$/i,"")?t:""})(),
+          desc:guessDesc(html),size:f.size});
       };
       r.onerror=function(){res({file:f,html:"",name:f.name,desc:"",size:f.size,err:true})};
       r.readAsText(f,"utf-8");
@@ -4335,10 +4342,14 @@ function showImportSheet(){
     ('已从备份文件中识别出 <b>'+pending.length+'</b> 个工具，确认后会逐个导入收纳盒。'):
     ('已读取 '+pending.length+' 个文件。确认后它们会被内嵌进收纳盒，可以再导出一个完整的单文件保存起来。'))+'</p><div class="import-list">'+
     pending.map(function(r,i){
-      return '<div class="imp-row"><div class="ico">HTML</div><div class="txt">'+
-        '<div class="t1">'+esc(r.name)+'</div><div class="t2">'+esc(r.file.name)+'</div></div>'+
+      return '<div class="imp-row" data-imp="'+i+'"><div class="ico">HTML</div><div class="txt">'+
+        '<input class="imp-name-input" data-imp-name="'+i+'" value="'+esc(r.name)+'" aria-label="工具名称" maxlength="80">'+
+        '<div class="t2"><span class="imp-fn">'+esc(r.file.name)+'</span>'+
+        (r.titleName?'<button type="button" class="imp-name-swap" data-imp-swap="'+i+'" title="改用文件里的标题名">⇄ 用标题名</button>':'')+
+        '</div></div>'+
         '<div class="sz">'+bytes(r.size)+'</div></div>';
     }).join("")+'</div>'+
+    (pending.some(function(r){return r.titleName})?'<div class="hint" style="margin:8px 0 0">名称可直接修改；点「用标题名」在文件名和网页标题之间切换。</div>':'')+
     '<div class="field"><label for="impMode">保存方式</label>'+
     '<select class="select" id="impMode">'+
     '<option value="embed">内嵌打包（推荐，单文件自包含）</option>'+
@@ -4358,8 +4369,26 @@ function showImportSheet(){
     };
     $("#impModeHint").textContent=h[this.value]||h.embed;
   });
+  /* 名称：输入框编辑 + 「用标题名」一键切换（文件名 ⇄ 网页标题） */
+  function fileName(r){return (r.file&&r.file.name||"").replace(/\.html?$/i,"")}
+  document.querySelectorAll(".imp-name-swap").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var i=Number(this.getAttribute("data-imp-swap"));
+      var r=pending[i],inp=document.querySelector('.imp-name-input[data-imp-name="'+i+'"]');
+      if(!r||!inp)return;
+      var fn=fileName(r),tn=r.titleName||"";
+      inp.value=(inp.value.trim()===fn&&tn)?tn:fn;  // 当前是文件名→切标题，否则切回文件名
+      inp.focus();
+    });
+  });
 }
 function doImport(){
+  /* 采用预览里编辑后的名称 */
+  document.querySelectorAll(".imp-name-input").forEach(function(inp){
+    var i=Number(inp.getAttribute("data-imp-name"));
+    var v=inp.value.trim();
+    if(pending[i]&&v)pending[i].name=v;
+  });
   var mode=$("#impMode")?$("#impMode").value:"embed";
   var mineFlag=importToMine();
   /* 打包成盒中盒：本次导入的普通文件全部装进一个独立包 */
@@ -6403,14 +6432,23 @@ function showLinkAdd(){
     '<button class="btn-ghost" data-act="show-add">上一步</button>'+
     '<button class="btn-primary" style="width:auto;padding:0 16px" data-act="confirm-link">收藏</button>');
 }
+function looksLikeUrl(s){
+  s=String(s||"").trim();
+  return /^https?:\/\//i.test(s)||/^[\w-]+(\.[\w-]+)+/.test(s);
+}
 function doLinkAdd(){
   var url=$("#link-url").value.trim();
+  var name=$("#link-name").value.trim();
+  /* 两个框填反了：网址框填的是名称、名称框填的是网址，自动对调 */
+  if(url&&!looksLikeUrl(url)&&looksLikeUrl(name)){
+    var t=url;url=name;name=t;
+    toast("检测到两个框填反了，已自动对调");
+  }
   if(!url){toast("请输入网址");return}
   if(!/^https?:\/\//i.test(url)){
     if(/^[\w-]+(\.[\w-]+)+/.test(url))url="https://"+url;
     else{toast("网址格式不对，要像 example.com 这样");return}
   }
-  var name=$("#link-name").value.trim();
   if(!name){
     try{name=new URL(url).hostname.replace(/^www\./,"")}catch(e){name=url}
   }
@@ -7042,6 +7080,10 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
+ {id:"3.6",title:"3.6版本更新通知",date:"12月10日",body:
+  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><div><b>导入 HTML 文件时，名称可以直接改了：</b>以前导入 HTML 工具，名字固定取文件里面的网页标题，想换个名字只能导入后再去改。现在导入时，<b>预览列表里每一行的名称框都能直接点开编辑</b>，输入什么名字，导入后这个工具就叫什么名字。</div></div>'+
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M4 12h16M4 17h10"/><path d="m17 5 3 2-3 2"/></svg><div><b>默认用文件名，网页标题当备用一键切换：</b>现在导入名称<b>默认填的是文件名</b>（去掉 .html 后缀），更符合你存文件时的命名。如果这个文件里带网页标题（title），名称框下方会多一个<b>「⇄ 用标题名」</b>按钮，点一下就换成网页标题，再点一下换回文件名，来回切换都行；文件里没有网页标题的，就不会显示这个按钮。当然你也可以完全无视它，直接在框里手输自己的名字。</div></div>'+
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13M7 12h16M7 17h10"/><path d="m4 5-3 2 3 2M1 7h5"/></svg><div><b>收藏网页链接，填反了会自动对调：</b>点「收藏网页链接」时，本来要<b>上面填网址、下面填名称</b>。以前要是不小心把两个框填反了（网址填到名称框、名称填到网址框），会直接报「网址格式不对」。现在程序会<b>自动识别</b>——发现网址框里填的不是网址、而名称框里填的却是网址，就<b>自动把两个框的内容对调</b>并提示你，照常收藏成功，不用再手动改来改去。</div></div>'},
  {id:"3.5",title:"3.5版本更新通知",date:"11月21日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M4 12h16M4 17h10"/><path d="m17 5 3 2-3 2"/></svg><div><b>拖动排序时拖到边缘会自动滚动：</b>想<b>调整文件排列顺序</b>时，进整理模式长按一张卡片拖动它。以前列表很长时，想把最后一张挪到最前，得拖一段松手、滚动页面、再重新长按，反复好几次。现在<b>把卡片拖到屏幕最上方或最下方边缘，列表就会自动滚动</b>，手指不用松开，一口气就能把卡片拖到前面任何位置。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v9M8 12l3-3M8 12 5 9M16 21v-9M16 12l3 3M16 12l-3 3"/></svg><div><b>拖动排序时可以一边拖一边滚：</b>还是在<b>长按拖动卡片调整顺序</b>的时候，现在支持两根手指配合——<b>左手按住卡片不放、右手在屏幕上滑动滚动列表</b>，找目标位置。两只手互不干扰，右手滚动不会碰到、顶开别的文件，也不会抢走左手正在拖的那张卡片。</div></div>'},
@@ -7090,7 +7132,7 @@ var NOTICES=[
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg><div><b>网页链接新打开方式：</b>网页现在会在收纳盒里直接打开（带返回按钮）。如果网页显示空白（该网站禁止内嵌），点顶栏 <b>↗</b> 换新窗口打开，并会提示「已记住：这个网站以后直接在新窗口打开」——之后这个网站都会自动直接跳转，不再白屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div><b>新增整理模式：</b>点文件夹行最前面的 <b>✏️ 小铅笔</b>进入整理。整理状态下：<b>点文件夹名字</b>可以直接重命名；<b>长按拖动</b>可以调整文件夹顺序，也可以拖动下方的工具卡片调整位置；点文件夹上的 <b>×</b> 删除文件夹（里面的工具不会被删）。平时不进整理模式，怎么点都不会误删。</div></div>'}
 ];
-var NOTICE_KEY="hb.notice.v9";
+var NOTICE_KEY="hb.notice.v10";
 function mailUnread(){
   try{ return localStorage.getItem(NOTICE_KEY)!=="read" }catch(e){ return true }
 }
