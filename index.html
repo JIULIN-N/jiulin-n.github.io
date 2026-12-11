@@ -1196,30 +1196,6 @@ html[data-theme="dark"] .viewer iframe{background:#12141f}
 .vmore svg{width:17px;height:17px}
 .viewer .frame-wrap{flex:1;position:relative;padding-top:0;display:flex;overflow:hidden}
 .viewer .vbar-spacer{height:calc(var(--safe-t) + 62px);flex:none;background:var(--bg-2)}
-/* 全屏内嵌：隐藏顶部返回栏和占位，只留一个半透明浮动返回按钮，避免看得见却退不出来 */
-/* 全屏内嵌：不再把整条顶部占位删掉，只保留状态栏/刘海那一段高度。
-   iframe 里的 env(safe-area-inset-top) 恒为 0，工具自己没能力避开状态栏，全靠外壳留白。
-   无刘海设备（iPhone SE/8、安卓）env 也是 0，但页面照样被顶到状态栏下面，
-   所以再给一个 24px 兜底：有刘海时 safe-t(47/59) 更大，取值不变；没有刘海时至少留出状态栏高度。 */
-.viewer.fullscreen .vbar-spacer{display:block;height:var(--safe-t);background:var(--bg)}
-/* 只有「页面真的占满整块屏幕」（全屏 PWA / 全屏 webview）才需要给无刘海设备补 24px 兜底；
-   浏览器带了地址栏、网页本来就在状态栏下面时，读到的 safe-t 就是 0，这里也就不留白。
-   .bleed 由页面启动时比较 innerHeight 与 screen.height 打上（见脚本 syncBleed）。 */
-html.bleed .viewer.fullscreen .vbar-spacer{height:max(var(--safe-t),24px)}
-.viewer.fullscreen .frame-wrap{padding-top:0}
-.fullscreen-edge{display:none;position:fixed;z-index:78;top:0;bottom:0;left:0;width:22px;touch-action:none}
-.viewer.fullscreen .fullscreen-edge{display:block}
-.vfull-back{
-  position:fixed;z-index:79;top:calc(var(--safe-t) + 8px);left:calc(var(--safe-l) + 7px);
-  width:30px;height:30px;padding:0;border-radius:999px;display:grid;place-items:center;
-  background:color-mix(in srgb,var(--bg-2) 48%,transparent);
-  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
-  border:0;color:var(--text);opacity:.34;transition:opacity .15s,transform .12s;
-  animation:fullBackRest 2.8s ease forwards;
-}
-@keyframes fullBackRest{0%,70%{opacity:.34}100%{opacity:.16}}
-.vfull-back:active{transform:scale(.93);opacity:.85;animation:none}
-.vfull-back svg{width:15px;height:15px}
 
 /* ============ 弹层 ============ */
 .sheet-mask{position:fixed;inset:0;z-index:80;background:rgba(10,12,18,.5);display:none;align-items:flex-end;justify-content:center}
@@ -1460,12 +1436,8 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 
 <!-- 查看器 -->
 <div class="viewer" id="viewer" aria-hidden="true">
-  <div class="fullscreen-edge" id="fullscreenEdge" aria-hidden="true"></div>
   <div class="vbar-spacer"></div>
   <div class="frame-wrap"><iframe id="frame" title="工具内容" sandbox="" referrerpolicy="no-referrer"></iframe></div>
-  <button class="vfull-back" id="btnFullBack" aria-label="退出全屏" title="退出全屏（也可从屏幕左边缘向右滑）" style="display:none">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
-  </button>
 </div>
 <div class="vbar" id="vbar" style="display:none">
   <button class="vback" id="btnBack">
@@ -1719,7 +1691,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v3",BUILD_ID="b1219a",VER_LABEL="3.8";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
+var APP_VER="v3",BUILD_ID="b1219a",VER_LABEL="3.9";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -2745,12 +2717,19 @@ function loadFrame(it){
   return false;
 }
 function isWebLink(it){return it.type==="ref"&&/^https?:\/\//i.test(it.path||"")}
-/* 统一的查看器显示模式：embed=带返回栏内嵌（默认），full=全屏内嵌，blank=跳新窗口（仅网页） */
-function applyViewerMode(it){
-  var full=!!(it&&it.openMode==="full");
-  $("#viewer").classList.toggle("fullscreen",full);
-  $("#vbar").style.display=full?"none":"flex";
-  $("#btnFullBack").style.display=full?"grid":"none";
+/* 「禁止内嵌」记忆：按域名记录，点过 ↗ 的网站以后直接跳浏览器（3.6 的行为） */
+function embedSkipGet(){ try{ return JSON.parse(localStorage.getItem("hb.embedSkip")||"{}") }catch(e){ return {} } }
+function embedSkipSet(m){ try{ localStorage.setItem("hb.embedSkip",JSON.stringify(m)) }catch(e){} }
+function hostOf(u){ return String(u||"").replace(/^https?:\/\/([^\/]+).*/i,"$1") }
+function skipHost(u){ return !!embedSkipGet()[hostOf(u)] }
+function markSkip(u){ var m=embedSkipGet(); m[hostOf(u)]=1; embedSkipSet(m) }
+function clearSkip(u){ var m=embedSkipGet(),h=hostOf(u); if(m[h]){delete m[h];embedSkipSet(m);return true} return false }
+/* 同源网页（自己域名下的工具，如 jiulin-n.github.io/trove.html）永远内嵌打开，不受记忆拦截 */
+function isOwnSite(u){
+  try{
+    var a=new URL(u,location.href);
+    return !!location.hostname && a.hostname===location.hostname;
+  }catch(e){ return false }
 }
 function openItem(id){
   var it=DB.items.find(function(x){return x.id===id});
@@ -2760,21 +2739,28 @@ function openItem(id){
     var _bq=(String(state.q||"").trim()&&bundleHits(state.q).some(function(h){return h.bundle.id===it.id}))?String(state.q).trim():"";
     openBoxPage(it,_bq); return
   }
-  // 网页链接：默认在查看器里内嵌打开（保留返回按钮）；个别网站可在 ⋯ 菜单里单独设为「直接跳新窗口」
+  // 网页链接：在查看器里内嵌打开（保留返回按钮）；被目标站拒绝内嵌时用户可点「新窗口打开」兜底
   if(isWebLink(it)){
-    // 单条单独设了「直接跳新窗口」：每次打开都跳浏览器，不进内嵌查看器（只影响这一个网站）
-    if(it.openMode==="blank"){
+    // 禁内嵌网站记忆：用户点过 ↗ 的域名，以后直接新窗口打开（不再内嵌白屏）
+    // 例外：自己域名下的网页（同源）永远内嵌打开，顺手清掉该域名的旧记忆
+    var _own=isOwnSite(it.path);
+    if(_own)clearSkip(it.path);
+    if(!_own&&skipHost(it.path)){
       it.lastOpen=Date.now();save();
       try{window.open(it.path,"_blank","noopener")}catch(e){}
+      toast("该网站禁止内嵌，已在新窗口打开（以后自动跳转）",2400);
       return;
     }
-    // 默认内嵌；点 ↗ 只在本次跳浏览器，不会记住、不影响下次（下次依旧默认内嵌、依旧可选）
     $("#btnVOpen").style.display="grid";
     $("#btnVOpen").onclick=function(){
+      if(!_own){
+        markSkip(it.path);
+        toast("已记住：这个网站以后直接在新窗口打开",2200);
+      }
       try{window.open(it.path,"_blank","noopener")}catch(e){}
     };
     $("#viewer").classList.add("on");
-    applyViewerMode(it);
+    $("#vbar").style.display="flex";
     $("#vName").textContent=it.name;
     document.body.style.overflow="hidden";
     var _l2=document.getElementById("appList");if(_l2)_l2.style.visibility="hidden";
@@ -2797,7 +2783,7 @@ function openItem(id){
   }
   $("#btnVOpen").style.display="none";
   $("#viewer").classList.add("on");
-  applyViewerMode(it);
+  $("#vbar").style.display="flex";
   $("#vName").textContent=it.name;
   document.body.style.overflow="hidden";
   // 性能：iframe 全屏时冻结列表绘制，减轻 WKWebView 合成压力
@@ -2825,7 +2811,7 @@ function openNested(it){
   $("#btnVOpen").style.display=isWebLink(it)?"grid":"none";
   $("#btnVOpen").onclick=function(){ try{window.open(it.path,"_blank","noopener")}catch(e){} };
   $("#viewer").classList.add("on");
-  applyViewerMode(it);
+  $("#vbar").style.display="flex";
   $("#vName").textContent=it.name;
   document.body.style.overflow="hidden";
   var _l=document.getElementById("appList");if(_l)_l.style.visibility="hidden";
@@ -2837,9 +2823,8 @@ function closeViewer(skipHistory){
   var f=$("#frame");
   f.removeAttribute("srcdoc");
   f.src="about:blank";
-  $("#viewer").classList.remove("on","fullscreen");
+  $("#viewer").classList.remove("on");
   $("#vbar").style.display="none";
-  $("#btnFullBack").style.display="none";
   if($("#btnVStar"))$("#btnVStar").style.display="none";
   document.body.style.overflow="";
   // 恢复列表绘制
@@ -4542,10 +4527,9 @@ function buildSelfContained(items){
     var sf=q("#sheetFoot");if(sf)sf.innerHTML="";
     var me=q("#menu");if(me){me.innerHTML="";me.classList.remove("on")}
     var to=q("#toasts");if(to)to.innerHTML="";
-    var vw=q("#viewer");if(vw)vw.classList.remove("on","fullscreen");
+    var vw=q("#viewer");if(vw)vw.classList.remove("on");
     var fr=q("#frame");if(fr){fr.removeAttribute("srcdoc");fr.setAttribute("src","about:blank")}
     var vb=q("#vbar");if(vb)vb.style.display="none";
-    var vf=q("#btnFullBack");if(vf)vf.style.display="none";
     var vo=q("#btnVOpen");if(vo)vo.style.display="none";
     /* 运行时注入的 PWA manifest / 苹果图标是 data: 或 blob: 大 URI（本地文件模式下可达数十万字符），
        不属于模板本身；导出时清掉 href，重新打开导出文件后脚本会再生成，功能不受影响 */
@@ -4917,7 +4901,7 @@ function showMenu(x,y,id,ctx){
   }else
   m.innerHTML=
     '<button data-mact="open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>打开</button>'+
-    (it.type!=="bundle"?'<button data-mact="openmode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 14h8"/></svg>'+(isWebLink(it)?"打开方式":"显示方式")+'（'+(it.openMode==="blank"?"跳新窗口":it.openMode==="full"?"全屏":"内嵌")+'）</button>':'')+
+    
     (!isRef?'<button data-mact="newwin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>新标签页打开</button>':'')+
     '<button data-mact="rename"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h4L20 8l-4-4L4 16v4Z"/></svg>重命名 / 编辑</button>'+
     '<button data-mact="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6Z"/></svg>'+(it.pinned?"取消置顶":"置顶")+'</button>'+
@@ -4931,6 +4915,7 @@ function showMenu(x,y,id,ctx){
     (it.type==="progress"?'<button data-mact="toicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>移到图标库</button>':"")+
     (it.type!=="ref"?'<button data-mact="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>导出文件</button>':"")+
     (isWebLink(it)?'<button data-mact="copylink" data-url="'+esc(it.path)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>复制链接</button>':"")+
+    ((isWebLink(it)&&skipHost(it.path)&&!isOwnSite(it.path))?'<button data-mact="unembed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M9 14h6"/></svg>恢复内嵌打开</button>':"")+
     '<div class="sep"></div>'+
     '<button data-mact="del" class="danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>删除</button>';
   m.classList.add("on");
@@ -4985,15 +4970,9 @@ $("#menu").addEventListener("click",function(e){
   hideMenu();
   if(!it)return;
   if(act==="open"){ openItem(id) }
-  if(act==="openmode"){
-    // 网页：内嵌 → 全屏 → 跳新窗口 → 内嵌；本地工具：内嵌 ↔ 全屏。只改当前条目。
-    if(isWebLink(it)){
-      it.openMode = it.openMode==="blank" ? "embed" : (it.openMode==="full" ? "blank" : "full");
-    }else{
-      it.openMode = it.openMode==="full" ? "embed" : "full";
-    }
-    save();
-    toast(it.openMode==="blank"?"已设为：打开时直接跳新窗口":it.openMode==="full"?"已设为：全屏打开（隐藏返回栏）":"已设为：内嵌显示（带返回栏）",2200);
+  if(act==="unembed"){
+    if(clearSkip(it.path))toast("已恢复：这个网站以后在收纳盒里内嵌打开",2400);
+    else toast("这个网站本来就没有跳新窗口的记忆",2000);
   }
   if(act==="newwin"){
     var u=(it.type==="ref"&&it.path)?it.path:null;
@@ -7075,29 +7054,6 @@ $("#btnBack").addEventListener("click",function(){
     try{history.replaceState(null,"",location.pathname+location.search)}catch(e){location.hash=""}
   }
 });
-function exitFullscreenViewer(){
-  closeViewer(true);
-  if(location.hash.indexOf("#tool=")===0){
-    try{history.replaceState(null,"",location.pathname+location.search)}catch(e){location.hash=""}
-  }
-}
-$("#btnFullBack").addEventListener("click",exitFullscreenViewer);
-/* 全屏时 iframe 会吞掉外围手势，因此单独放一条透明的左边缘触控区：从左向右滑退出 */
-(function(){
-  var edge=$("#fullscreenEdge"),start=null;
-  if(!edge)return;
-  edge.addEventListener("touchstart",function(e){
-    if(!$("#viewer").classList.contains("fullscreen")||!e.touches.length)return;
-    var t=e.touches[0];start={x:t.clientX,y:t.clientY,id:t.identifier};
-  },{passive:true});
-  edge.addEventListener("touchend",function(e){
-    if(!start)return;
-    var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;
-    start=null;
-    if(dx>75&&Math.abs(dy)<70)exitFullscreenViewer();
-  },{passive:true});
-  edge.addEventListener("touchcancel",function(){start=null},{passive:true});
-})();
 $("#btnVMore").addEventListener("click",function(e){
   e.stopPropagation();
   if(currentId===null)return;
@@ -7171,21 +7127,22 @@ hydrate().then(function(){
   if(n){try{save();render()}catch(e){}}
 });
 syncMailDot();
-/* 判断页面是否真的占满整块屏幕（全屏 PWA / 全屏 webview）：
-   只有这时状态栏才会压在网页上，需要给无刘海设备补一段顶部留白。
-   浏览器带着地址栏、工具栏时网页本就在状态栏下面，innerHeight 明显小于 screen.height，
-   不打 .bleed，全屏模式就不留任何多余空白。 */
+/* 3.7/3.8 的「打开方式」设置已回退到 3.6 的 ↗ 记忆机制：
+   把之前手动设成「跳新窗口」的网站搬进禁内嵌名单，行为保持一致 */
 (function(){
-  function syncBleed(){
-    try{
-      var bleed=window.innerHeight>=screen.height-2;
-      document.documentElement.classList.toggle("bleed",bleed);
-    }catch(e){}
-  }
-  syncBleed();
-  window.addEventListener("resize",syncBleed);
-  window.addEventListener("orientationchange",syncBleed);
-  if(window.visualViewport)window.visualViewport.addEventListener("resize",syncBleed);
+  try{
+    var list=JSON.parse(localStorage.getItem("hb.embedSkip")||"{}"),n=0,changed=false;
+    (DB.items||[]).forEach(function(it){
+      if(!it||typeof it!=="object")return;
+      if(it.type==="ref"&&it.openMode==="blank"&&/^https?:\/\//i.test(it.path||"")){
+        var h=it.path.replace(/^https?:\/\/([^\/]+).*/i,"$1");
+        if(!list[h]){list[h]=1;n++}
+      }
+      if(it.openMode!==undefined){delete it.openMode;changed=true}
+    });
+    if(n)localStorage.setItem("hb.embedSkip",JSON.stringify(list));
+    if(changed)save();
+  }catch(e){}
 })();
 /* 版本过期检测：桌面 PWA 可能被旧 Service Worker 卡在老版本（老版导出备份没有工具内容）。
    拉一次最新页面比对构建标记，不一致就提示刷新 / 重建图标 */
@@ -7216,9 +7173,8 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
- {id:"3.8",title:"3.8版本更新通知（含3.7更新内容）",date:"12月11日",body:
-  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 14h8"/></svg><div><b>每个工具都能单独设置打开方式：</b>在工具或网页链接的 <b>⋯ 菜单</b>里点「打开方式 / 显示方式」，可以在<b>内嵌、全屏、跳新窗口</b>之间切换。内嵌会显示收纳盒返回栏；全屏隐藏顶部返回栏，可从屏幕左边缘向右滑退出，也可点左下角半透明小返回按钮；跳新窗口仅网页链接可用。设置<b>只影响当前这一个条目</b>，随时可以切回来。</div></div>'+
-  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg><div><b>点 ↗ 只跳转这一次，下次仍可内嵌：</b>以前点一次网页顶部的 <b>↗</b>，收纳盒会记住这个网站、以后每次都强制跳浏览器。现在点 <b>↗</b> 只对<b>这一次</b>有效，不会写入记忆；下次再打开，依然按你给这个网站设置的打开方式显示。想固定跳浏览器，用上面的「打开方式」单独设置即可。</div></div>'+
+ {id:"3.9",title:"3.9版本更新通知",date:"12月11日",body:
+  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M9 14h6"/></svg><div><b>新增「恢复内嵌打开」：</b>一个网站被 ↗ 记住后，它的 ⋯ 菜单里会多出一项「恢复内嵌打开」，点一下就清掉这个域名的记忆，下次打开重新在收纳盒里内嵌显示；想再跳浏览器时点一次 ↗ 就行。自己站点的网页（和收纳盒同一域名）始终内嵌打开，不受这条记忆影响。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>修复卡片残留高亮：</b>从 ⋯ 菜单点「移动到文件夹」后取消，可能留下临时选中状态，让「我的工具」里的卡片一直高亮。现在取消移动会自动清理，进入「我的工具」也不会再继承主页面高亮。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><div><b>我的工具分组标签补齐：</b>卡片、三列、单行列表和流动胶囊视图，现在都会显示通过「设置分组」归入的 <b>pgroup 分组</b>；顶部分组栏也会保留全部分组，置顶分组排在前面。</div></div>'},
  {id:"3.6",title:"3.6版本更新通知",date:"12月10日",body:
@@ -7273,7 +7229,7 @@ var NOTICES=[
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg><div><b>网页链接新打开方式：</b>网页现在会在收纳盒里直接打开（带返回按钮）。如果网页显示空白（该网站禁止内嵌），点顶栏 <b>↗</b> 换新窗口打开，并会提示「已记住：这个网站以后直接在新窗口打开」——之后这个网站都会自动直接跳转，不再白屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div><b>新增整理模式：</b>点文件夹行最前面的 <b>✏️ 小铅笔</b>进入整理。整理状态下：<b>点文件夹名字</b>可以直接重命名；<b>长按拖动</b>可以调整文件夹顺序，也可以拖动下方的工具卡片调整位置；点文件夹上的 <b>×</b> 删除文件夹（里面的工具不会被删）。平时不进整理模式，怎么点都不会误删。</div></div>'}
 ];
-var NOTICE_KEY="hb.notice.v12";
+var NOTICE_KEY="hb.notice.v13";
 function mailUnread(){
   try{ return localStorage.getItem(NOTICE_KEY)!=="read" }catch(e){ return true }
 }
