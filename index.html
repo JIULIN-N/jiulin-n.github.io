@@ -1197,7 +1197,15 @@ html[data-theme="dark"] .viewer iframe{background:#12141f}
 .viewer .frame-wrap{flex:1;position:relative;padding-top:0;display:flex;overflow:hidden}
 .viewer .vbar-spacer{height:calc(var(--safe-t) + 62px);flex:none;background:var(--bg-2)}
 /* 全屏内嵌：隐藏顶部返回栏和占位，只留一个半透明浮动返回按钮，避免看得见却退不出来 */
-.viewer.fullscreen .vbar-spacer{display:none}
+/* 全屏内嵌：不再把整条顶部占位删掉，只保留状态栏/刘海那一段高度。
+   iframe 里的 env(safe-area-inset-top) 恒为 0，工具自己没能力避开状态栏，全靠外壳留白。
+   无刘海设备（iPhone SE/8、安卓）env 也是 0，但页面照样被顶到状态栏下面，
+   所以再给一个 24px 兜底：有刘海时 safe-t(47/59) 更大，取值不变；没有刘海时至少留出状态栏高度。 */
+.viewer.fullscreen .vbar-spacer{display:block;height:var(--safe-t);background:var(--bg)}
+/* 只有「页面真的占满整块屏幕」（全屏 PWA / 全屏 webview）才需要给无刘海设备补 24px 兜底；
+   浏览器带了地址栏、网页本来就在状态栏下面时，读到的 safe-t 就是 0，这里也就不留白。
+   .bleed 由页面启动时比较 innerHeight 与 screen.height 打上（见脚本 syncBleed）。 */
+html.bleed .viewer.fullscreen .vbar-spacer{height:max(var(--safe-t),24px)}
 .viewer.fullscreen .frame-wrap{padding-top:0}
 .fullscreen-edge{display:none;position:fixed;z-index:78;top:0;bottom:0;left:0;width:22px;touch-action:none}
 .viewer.fullscreen .fullscreen-edge{display:block}
@@ -4028,6 +4036,7 @@ function showBoxMenu(x,y,bi){
     '<div class="sep"></div>'+
     '<button data-mact="del" class="danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>删除</button>';
   m.classList.add("on");
+  menuOpenY=window.scrollY||0;
   var w=m.offsetWidth,h=m.offsetHeight;
   m.style.left=Math.min(Math.max(8,x),innerWidth-w-8)+"px";
   m.style.top=Math.min(Math.max(8,y),innerHeight-h-8)+"px";
@@ -4884,6 +4893,7 @@ function saveManifest(){
 
 /* ---------------------- 菜单 ---------------------- */
 var menuFor=null;
+var menuOpenY=0;   /* 打开菜单时的页面滚动位置，用于判断「真的滚动了」 */
 function showMenu(x,y,id,ctx){
   var it=DB.items.find(function(a){return a.id===id});if(!it)return;
   menuFor={id:id,ctx:ctx||"card"};
@@ -4926,12 +4936,33 @@ function showMenu(x,y,id,ctx){
   m.classList.add("on");
   /* 查看器页：菜单打开期间让 iframe 不截获点击，保证点画面能收起菜单（见 CSS .menu-open） */
   if(ctx==="viewer")document.body.classList.add("menu-open");
+  menuOpenY=window.scrollY||0;
   var w=m.offsetWidth,h=m.offsetHeight;
   var left=Math.min(Math.max(8,x-(ctx==="viewer"?w:0)),innerWidth-w-8);
   var top=Math.min(Math.max(8,y),innerHeight-h-8);
   m.style.left=left+"px";m.style.top=top+"px";
 }
 function hideMenu(){ $("#menu").classList.remove("on"); document.body.classList.remove("menu-open"); menuFor=null }
+/* 滚动 / 视口变化时自动收起菜单。
+   ⋯ 菜单是 fixed 定位、只在打开那一刻按按钮位置算一次坐标，之后没有任何监听：
+   页面一滚，菜单就和那个 ⋯ 按钮脱钩，悬在页面中间挡住内容，只能再点空白处才消失。
+   这里用捕获阶段监听 scroll，窗口滚动和「我的工具 / 盒中盒」里的内部滚动容器都能覆盖；
+   iframe 里是另一份文档，滚动不会传到这里，所以查看器里的菜单不受影响。 */
+(function(){
+  var closeMenuOnMove=function(e){
+    if(!menuFor)return;
+    /* 窗口滚动：位移超过 3px 才算真的滚了，避免点按瞬间的细微抖动把菜单误收 */
+    if(!e||e.target===document||e.target===document.documentElement){
+      if(Math.abs((window.scrollY||0)-menuOpenY)>3)hideMenu();
+      return;
+    }
+    hideMenu();   /* 内部滚动容器 / 视口尺寸变化：直接收起 */
+  };
+  window.addEventListener("scroll",closeMenuOnMove,{passive:true,capture:true});
+  window.addEventListener("resize",closeMenuOnMove);
+  window.addEventListener("orientationchange",closeMenuOnMove);
+  if(window.visualViewport)window.visualViewport.addEventListener("resize",closeMenuOnMove);
+})();
 document.addEventListener("click",function(e){
   if(!e.target.closest("#menu"))hideMenu();
 });
@@ -7140,6 +7171,22 @@ hydrate().then(function(){
   if(n){try{save();render()}catch(e){}}
 });
 syncMailDot();
+/* 判断页面是否真的占满整块屏幕（全屏 PWA / 全屏 webview）：
+   只有这时状态栏才会压在网页上，需要给无刘海设备补一段顶部留白。
+   浏览器带着地址栏、工具栏时网页本就在状态栏下面，innerHeight 明显小于 screen.height，
+   不打 .bleed，全屏模式就不留任何多余空白。 */
+(function(){
+  function syncBleed(){
+    try{
+      var bleed=window.innerHeight>=screen.height-2;
+      document.documentElement.classList.toggle("bleed",bleed);
+    }catch(e){}
+  }
+  syncBleed();
+  window.addEventListener("resize",syncBleed);
+  window.addEventListener("orientationchange",syncBleed);
+  if(window.visualViewport)window.visualViewport.addEventListener("resize",syncBleed);
+})();
 /* 版本过期检测：桌面 PWA 可能被旧 Service Worker 卡在老版本（老版导出备份没有工具内容）。
    拉一次最新页面比对构建标记，不一致就提示刷新 / 重建图标 */
 if(!inFile&&location.protocol.indexOf("http")===0){
