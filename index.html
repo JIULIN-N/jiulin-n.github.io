@@ -1009,6 +1009,14 @@ body.organizing .pill{padding-left:56px}
 .fchip.editf{padding:8px 11px}
 .fchip.organizing{padding-left:10px;padding-right:10px;gap:5px;touch-action:pan-x}
 body.organizing .card,body.organizing .pill,body.organizing .fchip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* 整理态给每张卡片一圈虚线，和进度条库 / 我的工具 / 图标库一致，一眼看出「这里可以拖」 */
+body.organizing #appList .card,body.organizing #appList .pill,body.organizing #appList .boxcard[data-id],body.organizing #appList .boxrow[data-id]{outline:1px dashed color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:2px}
+/* 整理态：整页滚动改成 main.wrap 容器滚动。
+   iOS 上「手指按着时用脚本滚整个页面」会被系统弹回（表现为一动就抖），
+   而普通容器设 scrollTop 是可靠的——进度条库的 .extpage-body 就是这么滚的。 */
+body.organizing{overflow:hidden;height:100%}
+body.organizing main.wrap{max-height:var(--org-h,70vh);overflow-y:auto;-webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;padding-bottom:calc(var(--safe-b) + 96px)}
 .drag-ghost{position:fixed;z-index:999;pointer-events:none;opacity:.92;transform:scale(1.03);box-shadow:0 14px 34px -8px rgba(0,0,0,.3)}
 .dragging{opacity:.35}
 .fchip.newf{color:var(--brand)}
@@ -1691,7 +1699,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v3",BUILD_ID="b1219a",VER_LABEL="3.9";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
+var APP_VER="v3",BUILD_ID="b1219a",VER_LABEL="3.10";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -5598,7 +5606,16 @@ document.addEventListener("click",function(e){
   }
   // 文件夹行
   var fde=t.closest("[data-fold-edit]");
-  if(fde){state.folderEdit=!state.folderEdit;document.body.classList.toggle("organizing",state.folderEdit);render();return}
+  if(fde){
+    var wasY=window.pageYOffset||document.scrollingElement.scrollTop||0;
+    var wasWrapY=(document.querySelector("main.wrap")||{}).scrollTop||0;
+    state.folderEdit=!state.folderEdit;
+    document.body.classList.toggle("organizing",state.folderEdit);
+    render();
+    syncOrgScroll(state.folderEdit?wasY:wasWrapY,state.folderEdit);
+    toast(state.folderEdit?"整理模式：长按卡片拖动改顺序，再点「整理」退出":"已退出整理");
+    return;
+  }
   var fdl=t.closest("[data-fold-l]"),fdr=t.closest("[data-fold-r]");
   if(fdl||fdr){
     var fid=(fdl||fdr).getAttribute(fdl?"data-fold-l":"data-fold-r");
@@ -6217,7 +6234,7 @@ document.addEventListener("pointerdown",function(e){
       timer:setTimeout(function(){beginDrag(e)},320)};
     return;
   }
-  var el=t.closest('.card,.pill,.fchip[data-fold],.subf[data-fold]');
+  var el=t.closest('.card,.pill,.boxcard[data-id],.fchip[data-fold],.subf[data-fold]');
   if(!el)return;
   var fid=el.getAttribute?el.getAttribute("data-fold"):null;
   if(el.classList.contains("fchip")&&(!fid||fid==="__none__"))return;
@@ -6247,7 +6264,7 @@ function beginDrag(e){
 function dragReorderAt(x,y){
   if(!drag||!drag.started)return;
   var under=document.elementFromPoint(x,y);
-  var tgt=under&&under.closest?under.closest('.card,.pill,.fchip[data-fold],.subf[data-fold],'+extOrgAllSel()):null;
+  var tgt=under&&under.closest?under.closest('.card,.pill,.boxcard,.fchip[data-fold],.subf[data-fold],'+extOrgAllSel()):null;
   if(!tgt||tgt===drag.el)return;
   /* 独立页整理：同一容器内互换位置；网格同行用左右、跨行用上下判定插在前 / 后 */
   if(drag.page){
@@ -6263,21 +6280,53 @@ function dragReorderAt(x,y){
   /* subf 与 fchip 是同级容器内拖动：fchip 限定 folderRow，subf 限定所在 subrow */
   if(drag.el.classList.contains("fchip")&&tgt.parentNode!==drag.el.parentNode)return;
   if(drag.el.classList.contains("subf")&&tgt.closest(".subrow")!==drag.el.closest(".subrow"))return;
-  if((drag.el.classList.contains("card")||drag.el.classList.contains("pill"))&&tgt.parentNode!==drag.el.parentNode)return;
-  var r=tgt.getBoundingClientRect();
-  var before=drag.el.classList.contains("fchip")
-    ?(x<r.left+r.width/2)
-    :(y<r.top+r.height/2);
+  if((drag.el.classList.contains("card")||drag.el.classList.contains("pill")||drag.el.classList.contains("boxcard"))&&tgt.parentNode!==drag.el.parentNode)return;
+  var r=tgt.getBoundingClientRect(),er=drag.el.getBoundingClientRect();
+  /* 与独立页同一套判定：上下有重叠 = 同一视觉行 → 看左右；否则看上下。
+     主列表是两列瀑布流、卡片高矮不一，只按 y 比会「跳得莫名其妙」。 */
+  var ov=Math.min(er.bottom,r.bottom)-Math.max(er.top,r.top);
+  var sameRow=ov>Math.min(er.height,r.height)*0.5;
+  var before=sameRow?(x<r.left+r.width/2):(y<r.top+r.height/2);
   tgt.parentNode.insertBefore(drag.el,before?tgt:tgt.nextSibling);
 }
-/* 拖动时的滚动容器：独立页用自己的 .extpage-body，主列表用文档滚动 */
+/* 整理态主列表的滚动：整页 → main.wrap 容器。reason=true 表示刚进入整理，
+   把原来的整页滚动位置交接给容器；否则把容器的位置还给整页。 */
+function syncOrgScroll(y,into){
+  var m=document.querySelector("main.wrap");if(!m)return;
+  if(into){
+    var top=m.getBoundingClientRect().top;
+    document.documentElement.style.setProperty("--org-h",Math.max(240,window.innerHeight-top)+"px");
+    requestAnimationFrame(function(){requestAnimationFrame(function(){try{m.scrollTop=Math.max(0,y||0)}catch(_){}})});
+  }else{
+    document.documentElement.style.removeProperty("--org-h");
+    requestAnimationFrame(function(){requestAnimationFrame(function(){try{window.scrollTo(0,Math.max(0,y||0))}catch(_){}})});
+  }
+}
+/* 拖动时的滚动容器：独立页用自己的 .extpage-body；整理态主列表用 main.wrap；其余用文档 */
 function dragScrollEl(){
   if(drag&&drag.page){
     var id=drag.page==="pg"?"pgPage":drag.page==="icon"?"iconPage":drag.page==="mine"?"minePage":drag.page==="box"?"boxPage":null;
     var sc=id?document.querySelector("#"+id+" .extpage-body"):null;
     if(sc)return sc;
   }
+  if(state.folderEdit){
+    var m=document.querySelector("main.wrap");
+    if(m&&getComputedStyle(m).overflowY==="auto")return m;
+  }
   return document.scrollingElement||document.documentElement;
+}
+/* 真正挪动列表。iOS Safari 上直接给 html.scrollTop 赋值不会滚（它把滚动交给了窗口本身），
+   必须用 window.scrollTo；独立页的 .extpage-body 是普通容器，仍按 scrollTop 处理。 */
+function dragScrollBy(dy){
+  var sc=dragScrollEl();if(!sc||!dy)return;
+  var root=(sc===document.scrollingElement||sc===document.documentElement||sc===document.body);
+  if(!root){sc.scrollTop+=dy;return}
+  var y=window.pageYOffset||sc.scrollTop||0;
+  try{window.scrollTo(0,y+dy)}catch(_){}
+  if(Math.abs((window.pageYOffset||0)-y)>0.5)return;      /* scrollTo 生效 */
+  try{sc.scrollTop=y+dy}catch(_){}
+  if(Math.abs((window.pageYOffset||0)-y)>0.5)return;      /* 写 scrollTop 生效 */
+  try{document.body.scrollTop=y+dy}catch(_){}             /* 老 WebView：body 才是滚动容器 */
 }
 /*    手指停在容器上下边缘时持续自动滚动：一张卡片能从末尾一次拖到最前，不用放下再重新长按。
    注意：滚动期间不再实时重排其他卡片——只让浮图跟随手指、列表整体平滑滚动，其他卡片保持原位，
@@ -6293,7 +6342,7 @@ function dragEdgeScrollTick(){
   if(y<r.top+EDGE)dy=-MAX*Math.max(.35,(EDGE-(y-r.top))/EDGE);
   else if(y>r.bottom-EDGE)dy=MAX*Math.max(.35,(EDGE-(r.bottom-y))/EDGE);
   if(!dy){dragScrollRAF=null;return}
-  sc.scrollTop+=dy;
+  dragScrollBy(dy);
   dragScrollRAF=requestAnimationFrame(dragEdgeScrollTick);
 }
 document.addEventListener("pointermove",function(e){
@@ -6302,8 +6351,7 @@ document.addEventListener("pointermove",function(e){
      所以滚动时碰到别的文件也不会影响被拖的那张。用 delta 累加，支持来回滚。 */
   if(drag.scrollPid!=null&&e.pointerId===drag.scrollPid){
     e.preventDefault();
-    var scS=dragScrollEl();
-    if(scS)scS.scrollTop-=(e.clientY-drag.scrollLastY);
+    dragScrollBy(-(e.clientY-drag.scrollLastY));
     drag.scrollLastY=e.clientY;
     return;
   }
@@ -6362,7 +6410,7 @@ function commitDrag(el){
     if(ids.length>1)commitFolderOrder(ids);
     else{save();render()}
   }else{
-    var nodes=[].slice.call(document.querySelectorAll('#appList [data-id].card,#appList [data-id].pill'));
+    var nodes=[].slice.call(document.querySelectorAll('#appList [data-id].card,#appList [data-id].pill,#appList [data-id].boxcard'));
     var vis=nodes.map(function(n){return DB.items.find(function(x){return x.id===n.getAttribute("data-id")})}).filter(Boolean);
     if(vis.length<2)return render();
     /* 按拖动后的 DOM 顺序直接生成连续 ord；旧做法重分配旧 ord，值全相同时会退回原序 */
@@ -7284,6 +7332,9 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
+ {id:"3.10",title:"3.10版本更新通知",date:"12月12日",body:
+  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9 3 7l2-2"/><path d="M3 7h11a5 5 0 0 1 0 10H9"/><path d="M5 15l-2 2 2 2"/></svg><div><b>主页面拖动排序对齐进度条库：</b>点铅笔进入整理后，卡片上会出现和进度条库一样的<b>虚线框</b>，并提示「长按卡片拖动改顺序」；落位判定也换成同一套——同一视觉行比左右、跨行才比上下，两列瀑布流里卡片高低不齐时不会再「跳得莫名其妙」。<b>三列视图、列表视图</b>也一并支持了这套拖动；<b>一根手指拎着卡片、另一根手指滚页面</b>也和进度条库一样可用——整理态下列表改成在自己的容器里滚动（原来靠滚整页，iOS 会一边滚一边弹回、看着直抖），现在和进度条库同一套机制。</div></div>'+
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>整理态只框卡片：</b>文件夹胶囊和筛选条不再套虚线圈，视线更集中在能拖的卡片上。</div></div>'},
  {id:"3.9",title:"3.9版本更新通知",date:"12月11日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M9 14h6"/></svg><div><b>新增「恢复内嵌打开」：</b>一个网站被 ↗ 记住后，它的 ⋯ 菜单里会多出一项「恢复内嵌打开」，点一下就清掉这个域名的记忆，下次打开重新在收纳盒里内嵌显示；想再跳浏览器时点一次 ↗ 就行。自己站点的网页（和收纳盒同一域名）始终内嵌打开，不受这条记忆影响。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>修复卡片残留高亮：</b>从 ⋯ 菜单点「移动到文件夹」后取消，可能留下临时选中状态，让「我的工具」里的卡片一直高亮。现在取消移动会自动清理，进入「我的工具」也不会再继承主页面高亮。</div></div>'+
@@ -7340,7 +7391,7 @@ var NOTICES=[
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg><div><b>网页链接新打开方式：</b>网页现在会在收纳盒里直接打开（带返回按钮）。如果网页显示空白（该网站禁止内嵌），点顶栏 <b>↗</b> 换新窗口打开，并会提示「已记住：这个网站以后直接在新窗口打开」——之后这个网站都会自动直接跳转，不再白屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div><b>新增整理模式：</b>点文件夹行最前面的 <b>✏️ 小铅笔</b>进入整理。整理状态下：<b>点文件夹名字</b>可以直接重命名；<b>长按拖动</b>可以调整文件夹顺序，也可以拖动下方的工具卡片调整位置；点文件夹上的 <b>×</b> 删除文件夹（里面的工具不会被删）。平时不进整理模式，怎么点都不会误删。</div></div>'}
 ];
-var NOTICE_KEY="hb.notice.v13";
+var NOTICE_KEY="hb.notice.v14";
 function mailUnread(){
   try{ return localStorage.getItem(NOTICE_KEY)!=="read" }catch(e){ return true }
 }
