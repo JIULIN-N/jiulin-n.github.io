@@ -761,9 +761,10 @@ function load(){
       if(state.ui.fabDock!=='header')state.ui.fabDock='free';
       if(!state.ui.catFold||typeof state.ui.catFold!=='object')state.ui.catFold={};
     }else{
-      state.sites=sampleSites();
-      state.categories=['工作','学习','娱乐','工具'];
-      state.tags=['文档','前端','代码','音乐','设计'];
+      // 空白版：首次打开不预置任何网站、分类、标签
+      state.sites=[];
+      state.categories=[];
+      state.tags=[];
       save();
     }
   }catch(e){console.error('读取失败',e)}
