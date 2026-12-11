@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1213a-->
+<!--hb:build-b1218a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -776,6 +776,7 @@ body.esel #mineList .more{display:none}
 .boxrow .tn{font-size:13px;font-weight:620;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .boxrow .desc{font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .boxrow .kindtag{flex:none;font-size:10px;color:var(--text-3);border:1px solid var(--line);border-radius:999px;padding:2px 7px;font-weight:600}
+.mine-group-chip,.mine-group-tag{color:var(--brand)!important;background:var(--brand-soft)!important;border-color:color-mix(in srgb,var(--brand) 35%,transparent)!important}
 .boxrow .more{position:absolute;top:50%;right:5px;transform:translateY(-50%);width:26px;height:26px;border-radius:999px;display:grid;place-items:center;color:var(--text-3);background:transparent}
 .boxrow .more:hover{background:transparent;color:var(--text)}
 .boxrow .more svg{width:14px;height:14px}
@@ -1033,6 +1034,8 @@ body.organizing .card,body.organizing .pill,body.organizing .fchip{-webkit-touch
 .fnav-acts{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
 /* 导航模式：隐藏顶部类型筛选选项行与文件夹行（即「全部选项」） */
 body.homeNav .seg,body.homeNav .folder-wrap{display:none}
+/* 主页开启文件夹导航时会隐藏所有 .seg；我的工具是独立整页，必须保留自己的顶部分组栏 */
+body.homeNav #minePage .seg{display:flex}
 .fchip svg{width:13px;height:13px}
 .orgbtn.on{background:var(--brand-soft);color:var(--brand);border-color:transparent}
 body.extorg .extpage.on #pgList>*,body.extorg .extpage.on #mineList>*,body.extorg .extpage.on #boxList>*,body.extorg .extpage.on #iconList .pgcard{outline:1px dashed color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:2px}
@@ -1196,16 +1199,19 @@ html[data-theme="dark"] .viewer iframe{background:#12141f}
 /* 全屏内嵌：隐藏顶部返回栏和占位，只留一个半透明浮动返回按钮，避免看得见却退不出来 */
 .viewer.fullscreen .vbar-spacer{display:none}
 .viewer.fullscreen .frame-wrap{padding-top:0}
+.fullscreen-edge{display:none;position:fixed;z-index:78;top:0;bottom:0;left:0;width:22px;touch-action:none}
+.viewer.fullscreen .fullscreen-edge{display:block}
 .vfull-back{
-  position:fixed;z-index:79;top:calc(var(--safe-t) + 10px);left:calc(var(--safe-l) + 10px);
-  width:40px;height:40px;padding:0;border-radius:999px;display:grid;place-items:center;
-  background:color-mix(in srgb,var(--bg-2) 68%,transparent);
-  -webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);
-  border:1px solid color-mix(in srgb,var(--line) 75%,transparent);
-  color:var(--text);box-shadow:var(--shadow);opacity:.62;transition:opacity .15s,transform .12s;
+  position:fixed;z-index:79;top:calc(var(--safe-t) + 8px);left:calc(var(--safe-l) + 7px);
+  width:30px;height:30px;padding:0;border-radius:999px;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--bg-2) 48%,transparent);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  border:0;color:var(--text);opacity:.34;transition:opacity .15s,transform .12s;
+  animation:fullBackRest 2.8s ease forwards;
 }
-.vfull-back:active{transform:scale(.93);opacity:1}
-.vfull-back svg{width:18px;height:18px}
+@keyframes fullBackRest{0%,70%{opacity:.34}100%{opacity:.16}}
+.vfull-back:active{transform:scale(.93);opacity:.85;animation:none}
+.vfull-back svg{width:15px;height:15px}
 
 /* ============ 弹层 ============ */
 .sheet-mask{position:fixed;inset:0;z-index:80;background:rgba(10,12,18,.5);display:none;align-items:flex-end;justify-content:center}
@@ -1446,9 +1452,9 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 
 <!-- 查看器 -->
 <div class="viewer" id="viewer" aria-hidden="true">
-  <div class="vbar-spacer"></div>
+  <div class="fullscreen-edge" id="fullscreenEdge" aria-hidden="true"></div>
   <div class="frame-wrap"><iframe id="frame" title="工具内容" sandbox="" referrerpolicy="no-referrer"></iframe></div>
-  <button class="vfull-back" id="btnFullBack" aria-label="退出全屏" title="退出全屏" style="display:none">
+  <button class="vfull-back" id="btnFullBack" aria-label="退出全屏" title="退出全屏（也可从屏幕左边缘向右滑）" style="display:none">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
   </button>
 </div>
@@ -1704,7 +1710,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v3",BUILD_ID="b1213a",VER_LABEL="3.8";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
+var APP_VER="v3",BUILD_ID="b1218a",VER_LABEL="3.8";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -2492,6 +2498,7 @@ function chipsFor(it){
   if(!hide)chips+='<span class="chip '+typeCls+'">'+typeTxt+"</span>";
   if(!hide&&it.type==="bundle"&&Array.isArray(it.items))chips+='<span class="chip">'+it.items.length+' 个内容</span>';
   if(!hide&&it.mine)chips+='<span class="chip">我的</span>';
+  if(!hide&&it.mine&&String(it.pgroup||"").trim())chips+='<span class="chip mine-group-chip" title="我的工具分组">'+esc(String(it.pgroup).trim())+"</span>";
   if(!hide&&it.size)chips+='<span class="chip sizechip">'+bytes(it.size)+"</span>";
   if(it.broken)chips+='<span class="chip warn">读取失败</span>';
   if(it.type==="embed"&&!it.html)chips+='<span class="chip warn">缺内容 · 请重新导入</span>';
@@ -2500,7 +2507,7 @@ function chipsFor(it){
     if(t==="网页"||t==="链接"||t==="导入")return;
     chips+='<span class="chip" data-tagchip="1">'+esc(t)+"</span>";
   });
-  if(!hide){
+  if(!hide&&!_mineListRendering){
     var fname=folderName(it.folder);
     if(fname)chips+='<span class="chip">'+esc(fname)+"</span>";
   }
@@ -2928,7 +2935,17 @@ function grpChipsHTML(type,cur,attr,page){
     if(Array.isArray(_ex))_ex.forEach(function(g){if(gs.indexOf(g)<0)gs.push(g)});
     gs=groupOrderApply(page,gs);
     var pin=pinnedGroups(page);
-    if(pin&&pin.length){var seen={};gs.forEach(function(g){seen[g]=1});gs=pin.filter(function(g){return seen[g]})}
+    if(pin&&pin.length){
+      var seen={};gs.forEach(function(g){seen[g]=1});
+      if(page==="mine"){
+        /* 我的工具：置顶分组排在最前，但其余分组也保留在顶部分段栏，避免只在筛选弹层里看得到 */
+        var ordered=pin.filter(function(g){return seen[g]});
+        gs.forEach(function(g){if(ordered.indexOf(g)<0)ordered.push(g)});
+        gs=ordered;
+      }else{
+        gs=pin.filter(function(g){return seen[g]});
+      }
+    }
     /* 盒中盒：进度条 / 图标 特殊分组统一排到所有自定义分组之后（与分组筛选弹层一致） */
     if(page==="box"){var _sp=boxSpecialGroups(gs);gs=gs.filter(function(g){return _sp.indexOf(g)<0}).concat(_sp)}
   }
@@ -3582,18 +3599,18 @@ function svgAutoType(svg){
 function kindTagText(it){
   return it.type==="embed"?"已打包":it.type==="progress"?"进度条":it.type==="icon"?"图标":it.type==="bundle"?"盒中盒":(isWebLink(it)?"网页":"链接");
 }
-/* 我的工具：显示工具原来所在的文件夹名（Reeden / 制作类等），让卡片与筛选栏的信息对应 */
-function mineFolderTag(it){
+/* 我的工具分组：pgroup 与原所在文件夹 folder 是两个不同概念，分开显示 */
+function mineGroupTag(it){
   if(DB.settings.hideTags)return"";
-  var f=folderName(it.folder);
-  return f?'<span class="kindtag">'+esc(f)+'</span>':"";
+  var g=String(it.pgroup||"").trim();
+  return g?'<span class="kindtag mine-group-tag" title="我的工具分组">'+esc(g)+"</span>":"";
 }
-/* 我的工具 · 单行列表：名称 + 类型标签 + 文件夹标签 + ⋯（与盒中盒一致） */
+/* 我的工具 · 单行列表：名称 + 类型标签 + 我的工具分组 + ⋯（与盒中盒一致） */
 function mineRowHTML(it){
   return '<div class="boxrow'+(extSelMode==="mine"&&extSelSet[it.id]?" esel-on":"")+((it&&it.pinned)?" pinned":"")+'" data-id="'+it.id+'" role="button" tabindex="0">'+CKMARK+
     '<span class="tnblock"><span class="tn">'+esc(it.name)+'</span>'+pgTagRow(it)+'</span>'+
     (DB.settings.hideTags?"":'<span class="kindtag">'+kindTagText(it)+'</span>')+
-    mineFolderTag(it)+
+    mineGroupTag(it)+
     '<button class="more" data-act="menu" aria-label="更多操作" data-id="'+it.id+'">'+MORE_SVG+'</button></div>';
 }
 /* 流动胶囊：宽度随文字长度走，自动换行，带类型标签和 ⋯ */
@@ -3601,7 +3618,7 @@ function mineFlowHTML(it){
   return '<button class="pill flowpill'+(extSelMode==="mine"&&extSelSet[it.id]?" esel-on":"")+((it&&it.pinned)?" pinned":"")+'" data-id="'+it.id+'">'+CKMARK+
     '<span class="nm">'+esc(it.name)+'</span>'+
     (DB.settings.hideTags?"":'<span class="kindtag">'+kindTagText(it)+'</span>')+
-    mineFolderTag(it)+
+    mineGroupTag(it)+
     pgTagRow(it)+
     '<span class="more" data-act="menu" data-id="'+it.id+'">'+MORE_SVG+'</span></button>';
 }
@@ -7026,12 +7043,29 @@ $("#btnBack").addEventListener("click",function(){
     try{history.replaceState(null,"",location.pathname+location.search)}catch(e){location.hash=""}
   }
 });
-$("#btnFullBack").addEventListener("click",function(){
+function exitFullscreenViewer(){
   closeViewer(true);
   if(location.hash.indexOf("#tool=")===0){
     try{history.replaceState(null,"",location.pathname+location.search)}catch(e){location.hash=""}
   }
-});
+}
+$("#btnFullBack").addEventListener("click",exitFullscreenViewer);
+/* 全屏时 iframe 会吞掉外围手势，因此单独放一条透明的左边缘触控区：从左向右滑退出 */
+(function(){
+  var edge=$("#fullscreenEdge"),start=null;
+  if(!edge)return;
+  edge.addEventListener("touchstart",function(e){
+    if(!$("#viewer").classList.contains("fullscreen")||!e.touches.length)return;
+    var t=e.touches[0];start={x:t.clientX,y:t.clientY,id:t.identifier};
+  },{passive:true});
+  edge.addEventListener("touchend",function(e){
+    if(!start)return;
+    var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;
+    start=null;
+    if(dx>75&&Math.abs(dy)<70)exitFullscreenViewer();
+  },{passive:true});
+  edge.addEventListener("touchcancel",function(){start=null},{passive:true});
+})();
 $("#btnVMore").addEventListener("click",function(e){
   e.stopPropagation();
   if(currentId===null)return;
@@ -7135,10 +7169,10 @@ setTimeout(function(){
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
  {id:"3.8",title:"3.8版本更新通知（含3.7更新内容）",date:"12月11日",body:
-  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 14h8"/></svg><div><b>每个工具都能单独设置打开方式：</b>在工具或网页链接的 <b>⋯ 菜单</b>里点「打开方式 / 显示方式」，可以在<b>内嵌、全屏、跳新窗口</b>之间切换。内嵌会显示收纳盒返回栏；全屏隐藏顶部返回栏，只留下一个半透明浮动返回按钮；跳新窗口仅网页链接可用。设置<b>只影响当前这一个条目</b>，随时可以切回来。</div></div>'+
+  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 14h8"/></svg><div><b>每个工具都能单独设置打开方式：</b>在工具或网页链接的 <b>⋯ 菜单</b>里点「打开方式 / 显示方式」，可以在<b>内嵌、全屏、跳新窗口</b>之间切换。内嵌会显示收纳盒返回栏；全屏隐藏顶部返回栏，可从屏幕左边缘向右滑退出，也可点左下角半透明小返回按钮；跳新窗口仅网页链接可用。设置<b>只影响当前这一个条目</b>，随时可以切回来。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg><div><b>点 ↗ 只跳转这一次，下次仍可内嵌：</b>以前点一次网页顶部的 <b>↗</b>，收纳盒会记住这个网站、以后每次都强制跳浏览器。现在点 <b>↗</b> 只对<b>这一次</b>有效，不会写入记忆；下次再打开，依然按你给这个网站设置的打开方式显示。想固定跳浏览器，用上面的「打开方式」单独设置即可。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>修复卡片残留高亮：</b>从 ⋯ 菜单点「移动到文件夹」后取消，可能留下临时选中状态，让「我的工具」里的卡片一直高亮。现在取消移动会自动清理，进入「我的工具」也不会再继承主页面高亮。</div></div>'+
-  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><div><b>分组标签统一显示：</b>「我的工具」的卡片、三列、单行列表和流动胶囊视图，现在都会显示工具原来所在文件夹的分组标签，切换视图不会再一会儿有、一会儿没有；顶部分组筛选栏保持原样。</div></div>'},
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><div><b>我的工具分组标签补齐：</b>卡片、三列、单行列表和流动胶囊视图，现在都会显示通过「设置分组」归入的 <b>pgroup 分组</b>；顶部分组栏也会保留全部分组，置顶分组排在前面。</div></div>'},
  {id:"3.6",title:"3.6版本更新通知",date:"12月10日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><div><b>导入 HTML 文件时，名称可以直接改了：</b>以前导入 HTML 工具，名字固定取文件里面的网页标题，想换个名字只能导入后再去改。现在导入时，<b>预览列表里每一行的名称框都能直接点开编辑</b>，输入什么名字，导入后这个工具就叫什么名字。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13M4 12h16M4 17h10"/><path d="m17 5 3 2-3 2"/></svg><div><b>默认用文件名，网页标题当备用一键切换：</b>现在导入名称<b>默认填的是文件名</b>（去掉 .html 后缀），更符合你存文件时的命名。如果这个文件里带网页标题（title），名称框下方会多一个<b>「⇄ 用标题名」</b>按钮，点一下就换成网页标题，再点一下换回文件名，来回切换都行；文件里没有网页标题的，就不会显示这个按钮。当然你也可以完全无视它，直接在框里手输自己的名字。</div></div>'+
