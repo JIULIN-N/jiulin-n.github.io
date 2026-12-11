@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1218a-->
+<!--hb:build-b1219a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1453,6 +1453,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 <!-- 查看器 -->
 <div class="viewer" id="viewer" aria-hidden="true">
   <div class="fullscreen-edge" id="fullscreenEdge" aria-hidden="true"></div>
+  <div class="vbar-spacer"></div>
   <div class="frame-wrap"><iframe id="frame" title="工具内容" sandbox="" referrerpolicy="no-referrer"></iframe></div>
   <button class="vfull-back" id="btnFullBack" aria-label="退出全屏" title="退出全屏（也可从屏幕左边缘向右滑）" style="display:none">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>
@@ -1710,7 +1711,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v3",BUILD_ID="b1218a",VER_LABEL="3.8";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
+var APP_VER="v3",BUILD_ID="b1219a",VER_LABEL="3.8";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
