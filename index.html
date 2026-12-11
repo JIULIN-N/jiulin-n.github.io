@@ -1821,6 +1821,68 @@ function cdbDel(ids){
     }catch(e){res(false)}
   })}).catch(function(){return false});
 }
+/* ---------- 正文按需读取 ----------
+   工具正文（html）不再在启动时全部读回内存：50MB 全量进内存会拖住首屏、也吃光 WebView 的余量。
+   只有这一条被打开 / 导出 / 打包 / 查重时，才去 IndexedDB 取它自己那份。 */
+function cdbGet(key){
+  return cdb().then(function(db){ return new Promise(function(res){
+    try{
+      var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),q=st.get(key);
+      q.onsuccess=function(){res(q.result==null?null:q.result)};
+      q.onerror=function(){res(null)};
+    }catch(e){res(null)}
+  })}).catch(function(){return null});
+}
+function cdbKeys(){
+  return cdb().then(function(db){ return new Promise(function(res){
+    try{
+      var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),q=st.getAllKeys();
+      q.onsuccess=function(){res(q.result||[])};
+      q.onerror=function(){res([])};
+    }catch(e){res([])}
+  })}).catch(function(){return []});
+}
+function ensureContent(it){
+  if(!it||it.type!=="embed")return Promise.resolve(true);
+  if(it.html)return Promise.resolve(true);
+  return cdbGet(it.id).then(function(v){
+    if(v!=null&&!it.html)it.html=v;
+    return !!it.html;
+  });
+}
+function innerOwnerOf(id){
+  for(var i=0;i<DB.items.length;i++){
+    var b=DB.items[i];
+    if(b&&b.type==="bundle"&&Array.isArray(b.items)&&b.items.some(function(x){return x&&x.id===id}))return b;
+  }
+  return null;
+}
+function ensureInnerContent(it){
+  if(!it)return Promise.resolve(false);
+  if(it.type!=="embed")return Promise.resolve(true);
+  if(it.html)return Promise.resolve(true);
+  var b=innerOwnerOf(it.id)||(typeof curBundle!=="undefined"?curBundle:null);
+  if(!b)return Promise.resolve(false);
+  return cdbGet(innerKey(b.id,it.id)).then(function(v){
+    if(v!=null&&!it.html)it.html=v;
+    return !!it.html;
+  });
+}
+/* 导出 / 打包 / 查重前：把全部正文读回内存（这些操作本来就要全量内容） */
+var _allLoading=null;
+function ensureAllContent(){
+  if(_allLoading)return _allLoading;
+  var jobs=[];
+  DB.items.forEach(function(it){
+    if(!it)return;
+    if(it.type==="embed")jobs.push(ensureContent(it));
+    if(it.type==="bundle"&&Array.isArray(it.items)){
+      it.items.forEach(function(x){ if(x&&x.id&&x.type==="embed")jobs.push(ensureInnerContent(x)) });
+    }
+  });
+  _allLoading=Promise.all(jobs).then(function(){_allLoading=null;return true},function(){_allLoading=null;return false});
+  return _allLoading;
+}
 function save(){
   // localStorage 只存元数据（很小，基本不会超配额）；内容异步写入 IndexedDB
   var okLS=false;
@@ -1848,8 +1910,8 @@ function save(){
       if((it.type==="progress"||it.type==="icon")&&it.cover)keep[it.id+"@cover"]=1;
       if(it.type==="bundle"&&Array.isArray(it.items))it.items.forEach(function(x){if(x&&x.id)keep[innerKey(it.id,x.id)]=1});
     });
-    return cdbAll().then(function(all){
-      var dead=Object.keys(all).filter(function(k){return !keep[k]});
+    return cdbKeys().then(function(allKeys){
+      var dead=allKeys.filter(function(k){return !keep[k]});
       return cdbDel(dead);
     });
   }).catch(function(){
@@ -1858,26 +1920,40 @@ function save(){
   });
 }
 function hydrate(){
-  // 启动时把 IndexedDB 里存的内容填回各工具（含盒中盒的内部文件）
-  return cdbAll().then(function(all){
+  /* 启动时只把缩略图要用的小内容（SVG 源码、自定义封面）填回；
+     工具正文按需读取，避免几十 MB 一次性进内存、把首屏一起拖住 */
+  var need={};
+  DB.items.forEach(function(it){
+    if(!it)return;
+    if((it.type==="progress"||it.type==="icon")&&!it.svg)need[it.id]=1;
+    if((it.type==="progress"||it.type==="icon")&&!it.cover)need[it.id+"@cover"]=1;
+    if(it.type==="bundle"&&Array.isArray(it.items)){
+      it.items.forEach(function(x){
+        if(x&&x.id&&(x.type==="progress"||x.type==="icon")&&!x.svg)need[innerKey(it.id,x.id)]=1;
+      });
+    }
+  });
+  var keys=Object.keys(need);
+  if(!keys.length)return Promise.resolve(false);
+  return Promise.all(keys.map(function(k){return cdbGet(k).then(function(v){return [k,v]})})).then(function(pairs){
     var changed=false;
-    DB.items.forEach(function(it){
-      if(!it.html&&all[it.id]){ it.html=all[it.id]; changed=true; }
-      if(!it.svg&&all[it.id]&&(it.type==="progress"||it.type==="icon")){ it.svg=all[it.id]; changed=true; }
-      if(!it.cover&&(it.type==="progress"||it.type==="icon")&&all[it.id+"@cover"]){ it.cover=all[it.id+"@cover"]; changed=true; }
-      if(it.type==="bundle"&&Array.isArray(it.items)){
-        it.items.forEach(function(x){
-          if(!x||!x.id)return;
-          var c=all[innerKey(it.id,x.id)];
-          if(c==null)return;
-          if((x.type==="progress"||x.type==="icon")&&!x.svg){x.svg=c;changed=true}
-          else if(x.type!=="progress"&&x.type!=="icon"&&!x.html){x.html=c;changed=true}
-        });
-      }
+    pairs.forEach(function(pr){
+      var k=pr[0],v=pr[1];
+      if(v==null)return;
+      DB.items.forEach(function(it){
+        if(!it)return;
+        if(k===it.id&&(it.type==="progress"||it.type==="icon")&&!it.svg){it.svg=v;changed=true}
+        if(k===it.id+"@cover"&&!it.cover){it.cover=v;changed=true}
+        if(it.type==="bundle"&&Array.isArray(it.items)){
+          it.items.forEach(function(x){
+            if(x&&x.id&&innerKey(it.id,x.id)===k&&!x.svg){x.svg=v;changed=true}
+          });
+        }
+      });
     });
-    if(changed){ render(); forceRepaint(); }
+    if(changed){render();forceRepaint()}
     return changed;
-  }).catch(function(){});
+  }).catch(function(){return false});
 }
 function load(){
   var seeded=null;
@@ -2482,7 +2558,7 @@ function chipsFor(it){
   if(!hide&&it.mine&&String(it.pgroup||"").trim())chips+='<span class="chip mine-group-chip" title="我的工具分组">'+esc(String(it.pgroup).trim())+"</span>";
   if(!hide&&it.size)chips+='<span class="chip sizechip">'+bytes(it.size)+"</span>";
   if(it.broken)chips+='<span class="chip warn">读取失败</span>';
-  if(it.type==="embed"&&!it.html)chips+='<span class="chip warn">缺内容 · 请重新导入</span>';
+  if(it.type==="embed"&&it._missing)chips+='<span class="chip warn">缺内容 · 请重新导入</span>';
   if(it.type==="progress"&&!it.svg)chips+='<span class="chip warn">缺内容 · 请重新导入</span>';
   if(!hide)(it.tags||[]).forEach(function(t){
     if(t==="网页"||t==="链接"||t==="导入")return;
@@ -2734,6 +2810,18 @@ function isOwnSite(u){
 function openItem(id){
   var it=DB.items.find(function(x){return x.id===id});
   if(!it){toast("找不到这个工具");return}
+  /* 正文按需读取：先取回这一条的内容，再进查看器 */
+  if(it.type==="embed"&&!it.html){
+    if(it._loading)return;
+    it._loading=1;
+    ensureContent(it).then(function(ok){
+      it._loading=0;
+      if(!ok){it._missing=1;toast("这个工具的内容读不出来了，建议重新导入一次",2600);return}
+      it._missing=0;
+      openItem(id);
+    });
+    return;
+  }
   /* 盒中盒：打开独立的包内容页 */
   if(it.type==="bundle"){
     var _bq=(String(state.q||"").trim()&&bundleHits(state.q).some(function(h){return h.bundle.id===it.id}))?String(state.q).trim():"";
@@ -2804,6 +2892,16 @@ function openItem(id){
 /* 盒中盒/进度条库内打开嵌套条目：不写历史、无菜单，返回即关 */
 function openNested(it){
   if(!it)return;
+  if(it.type==="embed"&&!it.html){
+    if(it._loading)return;
+    it._loading=1;
+    ensureInnerContent(it).then(function(ok){
+      it._loading=0;
+      if(!ok){toast("这个条目没有内容");return}
+      openNested(it);
+    });
+    return;
+  }
   if(!loadFrame(it)){
     toast(it.type==="ref"?"链接无效":"这个条目没有内容");
     return;
@@ -4491,6 +4589,7 @@ function doImport(){
   // 网页模式：数据存在站点空间里，无需导出；本地文件模式：尝试静默覆盖，失败才提醒导出
   if(!inFile){ return }
   try{
+    ensureAllContent().then(function(){
     var fresh=buildSelfContained();
     if(fresh)tryAutoOverwrite(fresh).then(function(ok){
       if(ok)return;
@@ -4501,6 +4600,7 @@ function doImport(){
           '<button class="btn-ghost" data-act="sheet-cancel">稍后</button>'+
           '<button class="btn-primary" style="width:auto;padding:0 16px" data-act="export">立即导出单文件</button>');
       },420);
+    });
     });
   }catch(e){}
 }
@@ -4708,7 +4808,8 @@ function seqDownload(files){
     },i*350);
   });
 }
-function doSelExportPack(){
+function doSelExportPack(){ ensureAllContent().then(function(){ _doSelExportPack() }) }
+function _doSelExportPack(){
   var its=selExportItems();
   if(!its.length){toast("选中的项目没有可打包的内容");return}
   var nLink=its.filter(function(it){return it.type==="ref"}).length;
@@ -4750,7 +4851,8 @@ function exportItem(it){
     '</div>',
     '<button class="btn-ghost" data-act="sheet-cancel">取消</button>');
 }
-function doExportOne(id,fmt){
+function doExportOne(id,fmt){ var it=DB.items.find(function(x){return x.id===id}); ensureContent(it).then(function(){ _doExportOne(id,fmt) }) }
+function _doExportOne(id,fmt){
   var it=DB.items.find(function(x){return x.id===id});if(!it)return;
   var isP=it.type==="progress"||it.type==="icon";
   var text=isP?String(it.svg||""):String(it.html||"");
@@ -4773,7 +4875,8 @@ function doExportOne(id,fmt){
   downloadText(text,fn);
   toast("已导出「"+it.name+"」");
 }
-function doExport(){
+function doExport(){ ensureAllContent().then(function(){ _doExport() }) }
+function _doExport(){
   var html=buildSelfContained();
   if(!html)return;
   // 固定文件名：分享/保存到「文件」时选同一位置，iOS 会提示"替换"，实现覆盖
@@ -4825,7 +4928,8 @@ function showExportSheet(fn){
       '<p class="hint">以后直接打开这个新文件，所有工具都在里面。</p>',
       '<button class="btn-primary" style="width:auto;padding:0 16px" data-act="sheet-cancel">知道了</button>');
 }
-function copySelfContained(){
+function copySelfContained(){ ensureAllContent().then(function(){ _copySelfContained() }) }
+function _copySelfContained(){
   var html=buildSelfContained();if(!html)return;
   navigator.clipboard.writeText(html).then(function(){toast("源码已复制（体积较大，可粘贴到编辑器另存为 .html）",3200)})
   .catch(function(){toast("复制失败，请用导出")});
@@ -5981,7 +6085,8 @@ function extExportEach(scope){
   if(!files.length){toast("选中的项目都没有可导出的内容");return}
   shareOrDownloadFiles(files,"已导出 "+files.length+" 个文件");
 }
-function extExportPack(scope){
+function extExportPack(scope){ ensureAllContent().then(function(){ _extExportPack(scope) }) }
+function _extExportPack(scope){
   var its=scope==="sel"?extSelItems():extAllItems();
   if(!its.length){toast("没有可打包的内容");return}
   var nLink=its.filter(function(it){return it.type==="ref"}).length;
@@ -7109,7 +7214,10 @@ window.addEventListener("scroll",function(){
 /* ============ 启动 ============ */
 load();
 render();
-hydrate().then(function(){
+/* 先让首屏画出来，再读回工具内容：内容多时 hydrate 会在主线程跑好几秒，
+   紧接着执行会把首屏渲染一起拖住，表现成「白屏卡住」 */
+window.__hbBooted=true;
+requestAnimationFrame(function(){setTimeout(function(){hydrate().then(function(){
   /* 自愈：旧版本把含 {w}/{h}/{=} 占位符的阅读器进度条模板误识别成图标收进了图标库。
      带模板占位符的自动识别成图标时，启动时转回进度条库（只动这一类，静态图形不碰）。
      注意：若用户在导入弹层手动选了「单个图标」（typeManual 标记），说明就是要当图标收着，
@@ -7125,7 +7233,7 @@ hydrate().then(function(){
     }
   });
   if(n){try{save();render()}catch(e){}}
-});
+});},80)});
 syncMailDot();
 /* 3.7/3.8 的「打开方式」设置已回退到 3.6 的 ↗ 记忆机制：
    把之前手动设成「跳新窗口」的网站搬进禁内嵌名单，行为保持一致 */
@@ -7164,11 +7272,14 @@ if(!inFile&&location.protocol.indexOf("http")===0){
 setTimeout(function(){
   try{
     if(!window.__hb)return; // 主脚本没跑起来
+    if(!window.__hbBooted)return;            // 首屏还没跑完，别抢着刷新
     var list=document.getElementById("appList");
-    if(list&&list.childElementCount===0&&!document.querySelector(".empty")&&!DB.items.length)return;
-    if(list&&list.childElementCount===0&&DB.items.length&&!document.querySelector(".empty")){
-      location.reload();
-    }
+    if(!list||list.childElementCount||document.querySelector(".empty"))return;
+    if(!DB.items.length)return;
+    var last=0;try{last=+(sessionStorage.getItem("hb.lastReload")||0)}catch(e){}
+    if(Date.now()-last<30000)return;          // 30 秒内只自愈一次，避免反复刷新
+    try{sessionStorage.setItem("hb.lastReload",String(Date.now()))}catch(e){}
+    location.reload();
   }catch(e){}
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
@@ -7291,7 +7402,8 @@ function itemLoc(it,owner){
   var g=String(it.pgroup||"").trim();if(g)bits.push("分组："+g);
   return bits.length?bits.join(" · "):"未分类";
 }
-function showDedup(){
+function showDedup(){ ensureAllContent().then(function(){ _showDedup() }) }
+function _showDedup(){
   var groups={},order=[];
   dedupEntries().forEach(function(e){
     var k=dedupKey(e.it);if(!k)return;
