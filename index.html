@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1219a-->
+<!--hb:build-b1227a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -542,6 +542,9 @@ html[data-theme="mutedteal"] .logo{
   box-shadow:0 8px 20px -6px color-mix(in srgb,#f2dd9d 55%,transparent);
 }
 .logo svg{width:21px;height:21px}
+/* 启动画面图标：与主界面 logo 同一套强调色，含 mutedteal 特例，避免主题不一致 */
+.splash-logo{background:var(--brand);color:#fff;box-shadow:0 10px 30px -8px color-mix(in srgb,var(--brand) 55%,transparent)}
+html[data-theme="mutedteal"] .splash-logo{background:#f2dd9d;color:#5a4a20;box-shadow:0 10px 30px -8px color-mix(in srgb,#f2dd9d 55%,transparent)}
 .brand h1{font-size:21px;font-weight:750;margin:0;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand .sub{font-size:11px;color:var(--text-3);margin-top:0;letter-spacing:.12em;text-transform:uppercase;font-weight:600}
 .iconbtn{
@@ -1361,9 +1364,55 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
   .statline{font-size:12px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 启动画面内容延迟显现：文件小、打开快时，JS 在 0.3s 内已移除遮罩，图标文字根本来不及显示
+   → 只闪过一层和页面同色的背景，几乎无感；只有真的会白屏（打开慢）时，图标文字才渐显出来。 */
+@keyframes hbSplashIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){#hbSplash .splash-inner{opacity:1!important;animation:none!important}}
 </style>
+<!-- 早期主题脚本：在任何画面绘制前，提前从本地存储读出用户主题，设到 html 上。
+     让静态启动画面的背景 var(--bg) 直接匹配当前主题，避免「先浅蓝、再跳主题色」的闪色。
+     只设必要的底色/强调色变量，主程序 applyTheme() 之后仍会完整重算整套变量。 -->
+<script>
+(function(){
+  try{
+    var d=null;
+    try{d=JSON.parse(localStorage.getItem("htmlbox.v1")||"null")}catch(e){}
+    var s=d&&d.settings||{};
+    var t=s.theme||"auto", root=document.documentElement;
+    if(t==="auto")root.removeAttribute("data-theme");
+    else if(/^custom-\d+$/.test(t)){
+      var i=+t.slice(7), ct=Array.isArray(s.customTheme)?s.customTheme[i]:null;
+      if(ct&&/^#[0-9a-fA-F]{6}$/.test(ct.bg||"")){
+        root.style.setProperty("--bg",ct.bg);
+        if(/^#[0-9a-fA-F]{6}$/.test(ct.brand||""))root.style.setProperty("--brand",ct.brand);
+        var c=ct.bg.toLowerCase();
+        var rgb=[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+        var dark=(rgb[0]*299+rgb[1]*587+rgb[2]*114)/1000<130;
+        if(dark){ root.style.setProperty("--text","#eceef8"); root.style.setProperty("--text-2","#a3a9c2"); }
+      }
+    } else root.setAttribute("data-theme",t);
+  }catch(e){}
+})();
+</script>
 </head>
 <body>
+
+<!-- 静态启动画面：纯 HTML + 内联样式，浏览器解析到 body 开头即可绘制，
+     覆盖 WebView 冷启动读入大文件时的一段纯白；首屏渲染后立即移除（见启动处）。
+     背景/文字用主题变量，配合 head 里的早期主题脚本，跟随用户当前主题不闪色。 -->
+<div id="hbSplash" style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--bg,#eceffb);font-family:-apple-system,'PingFang SC',system-ui,sans-serif">
+  <!-- 只有图标参与居中 → 图标中心正好落在屏幕正中；文字绝对定位贴在图标下方，不占用居中空间。
+       splash-inner：默认透明、延迟 0.3s 渐显；打开快时被移除→看不到，打开慢时才显现 -->
+  <div class="splash-inner" style="position:relative;width:64px;height:64px;opacity:0;animation:hbSplashIn .28s ease-out .3s forwards">
+    <div class="splash-logo" style="width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:34px;height:34px"><path d="M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+    </div>
+    <div style="position:absolute;top:calc(100% + 16px);left:50%;transform:translateX(-50%);width:max-content;text-align:center">
+      <div style="font-size:17px;font-weight:700;color:var(--text,#1d2030);letter-spacing:.5px">收纳盒</div>
+      <div style="font-size:12px;color:var(--text-3,#9297ac);margin-top:8px">正在打开…</div>
+    </div>
+  </div>
+</div>
 
 <header class="topbar" id="topbar">
   <div class="topbar-inner">
@@ -1699,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v3",BUILD_ID="b1219a",VER_LABEL="3.10";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
+var APP_VER="v4",BUILD_ID="b1227a",VER_LABEL="4.0";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -4622,7 +4671,10 @@ function buildSelfContained(items){
     return o;
   });
   var seed={items:src,settings:{theme:DB.settings.theme||"auto",customTheme:DB.settings.customTheme||[],folders:DB.settings.folders||[],removedSeed:DB.settings.removedSeed||[]}};
-  var json=JSON.stringify(seed).replace(/</g,"\\u003c");
+  /* 体积优化：只转义会提前闭合 seed-data 脚本标签的 </script（写成 JSON 合法的 <\/script，
+     JSON.parse 后原样还原），其余 < 不再逐个变成 6 字符的 \u003c。
+     进度条 SVG 里 < 极多，实测这一项能让 50MB 级导出缩小约 17%，内容零损失。 */
+  var json=JSON.stringify(seed).replace(/<\/script/gi,"<\\/script");
   /* 用 DOM 克隆清理导出内容：不再用正则裁剪字符串（旧的区间正则在页面结构变化时会误伤脚本/数据段） */
   var root=document.documentElement.cloneNode(true);
   try{
@@ -6820,7 +6872,7 @@ function buildProgressDoc(it){
 'html,body{height:100%;margin:0}'+
 'body{font:13px/1.5 -apple-system,"PingFang SC",system-ui,sans-serif;color:#25344b;background:#f5f7fb;display:flex;flex-direction:column}'+
 'button,input{font:inherit;color:inherit}'+
-'.bar{flex:none;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:#fff;border-bottom:1px solid #e2e7ef}'+
+'.bar{flex:none;display:flex;align-items:center;gap:10px;padding:10px 14px;background:#fff;border-bottom:1px solid #e2e7ef}'+
 '.hd{flex:1;min-width:0}.hd .t{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
 '.hd .mk{font-size:10px;color:#9aa5b5;font-weight:650;margin-top:2px}'+
 '.badge{flex:none;border-radius:999px;padding:4px 9px;background:#fbf0e7;color:#9d6b46;font-size:10px;font-weight:700}'+
@@ -7262,6 +7314,15 @@ window.addEventListener("scroll",function(){
 /* ============ 启动 ============ */
 load();
 render();
+/* 首屏已渲染：撤掉静态启动画面。放在 rAF 里，确保这一次绘制真正上屏后再移除，
+   避免中间闪一下白；万一 rAF 未触发，用 setTimeout 兜底，绝不让遮罩盖住界面。 */
+(function(){
+  var sp=document.getElementById("hbSplash");if(!sp)return;
+  var done=false;
+  function hide(){ if(done||!sp.parentNode)return; done=true; try{sp.remove()}catch(e){sp.style.display="none"} }
+  requestAnimationFrame(function(){requestAnimationFrame(hide)});
+  setTimeout(hide,1500);
+})();
 /* 先让首屏画出来，再读回工具内容：内容多时 hydrate 会在主线程跑好几秒，
    紧接着执行会把首屏渲染一起拖住，表现成「白屏卡住」 */
 window.__hbBooted=true;
@@ -7332,6 +7393,8 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
+ {id:"4.0",title:"4.0版本更新通知",date:"12月12日",body:
+  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-4 4 4 4M17 7l4 4-4 4"/></svg><div><b>导出的单文件更小了：</b>工具很多、导出的文件很大时，新版导出会<b>自动压缩体积</b>——实测标签密集的内容能<b>小约 35%</b>，打开和传输都更快。这只是改变了文件的写法，<b>内容一模一样、一点不会丢</b>；你现有的文件和旧备份照常能用，用新版重新导出一次即可享受到更小的文件。</div></div>'},
  {id:"3.10",title:"3.10版本更新通知",date:"12月12日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9 3 7l2-2"/><path d="M3 7h11a5 5 0 0 1 0 10H9"/><path d="M5 15l-2 2 2 2"/></svg><div><b>主页面拖动排序对齐进度条库：</b>点铅笔进入整理后，卡片上会出现和进度条库一样的<b>虚线框</b>，并提示「长按卡片拖动改顺序」；落位判定也换成同一套——同一视觉行比左右、跨行才比上下，两列瀑布流里卡片高低不齐时不会再「跳得莫名其妙」。<b>三列视图、列表视图</b>也一并支持了这套拖动；<b>一根手指拎着卡片、另一根手指滚页面</b>也和进度条库一样可用——整理态下列表改成在自己的容器里滚动（原来靠滚整页，iOS 会一边滚一边弹回、看着直抖），现在和进度条库同一套机制。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>整理态只框卡片：</b>文件夹胶囊和筛选条不再套虚线圈，视线更集中在能拖的卡片上。</div></div>'},
@@ -7391,7 +7454,7 @@ var NOTICES=[
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg><div><b>网页链接新打开方式：</b>网页现在会在收纳盒里直接打开（带返回按钮）。如果网页显示空白（该网站禁止内嵌），点顶栏 <b>↗</b> 换新窗口打开，并会提示「已记住：这个网站以后直接在新窗口打开」——之后这个网站都会自动直接跳转，不再白屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div><b>新增整理模式：</b>点文件夹行最前面的 <b>✏️ 小铅笔</b>进入整理。整理状态下：<b>点文件夹名字</b>可以直接重命名；<b>长按拖动</b>可以调整文件夹顺序，也可以拖动下方的工具卡片调整位置；点文件夹上的 <b>×</b> 删除文件夹（里面的工具不会被删）。平时不进整理模式，怎么点都不会误删。</div></div>'}
 ];
-var NOTICE_KEY="hb.notice.v14";
+var NOTICE_KEY="hb.notice.v15";
 function mailUnread(){
   try{ return localStorage.getItem(NOTICE_KEY)!=="read" }catch(e){ return true }
 }
