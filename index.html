@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1227a",VER_LABEL="4.0";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
+var APP_VER="v4",BUILD_ID="b1227a",VER_LABEL="4.1";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），保持不变 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -7312,17 +7312,28 @@ window.addEventListener("scroll",function(){
 },{passive:true});
 
 /* ============ 启动 ============ */
-load();
-render();
-/* 首屏已渲染：撤掉静态启动画面。放在 rAF 里，确保这一次绘制真正上屏后再移除，
-   避免中间闪一下白；万一 rAF 未触发，用 setTimeout 兜底，绝不让遮罩盖住界面。 */
-(function(){
-  var sp=document.getElementById("hbSplash");if(!sp)return;
-  var done=false;
-  function hide(){ if(done||!sp.parentNode)return; done=true; try{sp.remove()}catch(e){sp.style.display="none"} }
-  requestAnimationFrame(function(){requestAnimationFrame(hide)});
-  setTimeout(hide,1500);
+/* 4.1 兜底：启动遮罩必须在任何情况下都能撤掉。
+   4.0 把移除代码写在最后，load()/render() 中途一报错就永远盖住整屏，看起来就是「卡死 / 闪退」。
+   这里先把「1.2 秒后必定撤掉」注册好，再执行启动逻辑；正常情况首帧画完就撤，看不到遮罩。 */
+var __hbSplash=(function(){
+  var sp=document.getElementById("hbSplash"),done=false;
+  function hide(){
+    if(done)return; done=true; if(!sp)return;
+    try{ sp.remove(); }catch(e){ try{ sp.style.display="none"; }catch(_){} }
+  }
+  try{ setTimeout(hide,1200); }catch(e){}
+  return {hide:hide};
 })();
+try{
+  load();
+  render();
+}catch(e){
+  try{ console.error(e); }catch(_){}
+  try{ showErrBar("启动出错：" + (e && e.message ? e.message : e)); }catch(_){}
+}finally{
+  try{ requestAnimationFrame(function(){ requestAnimationFrame(__hbSplash.hide); }); }
+  catch(e){ try{ __hbSplash.hide(); }catch(_){} }
+}
 /* 先让首屏画出来，再读回工具内容：内容多时 hydrate 会在主线程跑好几秒，
    紧接着执行会把首屏渲染一起拖住，表现成「白屏卡住」 */
 window.__hbBooted=true;
@@ -7393,8 +7404,6 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
- {id:"4.0",title:"4.0版本更新通知",date:"12月12日",body:
-  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7-4 4 4 4M17 7l4 4-4 4"/></svg><div><b>导出的单文件更小了：</b>工具很多、导出的文件很大时，新版导出会<b>自动压缩体积</b>——实测标签密集的内容能<b>小约 35%</b>，打开和传输都更快。这只是改变了文件的写法，<b>内容一模一样、一点不会丢</b>；你现有的文件和旧备份照常能用，用新版重新导出一次即可享受到更小的文件。</div></div>'},
  {id:"3.10",title:"3.10版本更新通知",date:"12月12日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9 3 7l2-2"/><path d="M3 7h11a5 5 0 0 1 0 10H9"/><path d="M5 15l-2 2 2 2"/></svg><div><b>主页面拖动排序对齐进度条库：</b>点铅笔进入整理后，卡片上会出现和进度条库一样的<b>虚线框</b>，并提示「长按卡片拖动改顺序」；落位判定也换成同一套——同一视觉行比左右、跨行才比上下，两列瀑布流里卡片高低不齐时不会再「跳得莫名其妙」。<b>三列视图、列表视图</b>也一并支持了这套拖动；<b>一根手指拎着卡片、另一根手指滚页面</b>也和进度条库一样可用——整理态下列表改成在自己的容器里滚动（原来靠滚整页，iOS 会一边滚一边弹回、看着直抖），现在和进度条库同一套机制。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>整理态只框卡片：</b>文件夹胶囊和筛选条不再套虚线圈，视线更集中在能拖的卡片上。</div></div>'},
