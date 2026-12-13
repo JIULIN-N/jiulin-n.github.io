@@ -201,8 +201,12 @@ body:has(.mask.show) .fab{display:none}
 .batch-bar.show{display:flex;position:sticky;top:46px}
 .batch-bar input,.batch-bar select{padding:6px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface);font-size:12px;outline:none}
 .batch-bar input:focus,.batch-bar select:focus{border-color:var(--primary)}
+.batch-cat-pick{position:relative}
+#batchCatToggle{padding:6px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface);font-size:12px;outline:none;cursor:pointer;max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.batch-cat-pick .cat-pick{position:absolute;top:calc(100% + 4px);left:0;width:280px;z-index:30;box-shadow:var(--shadow-lg)}
 .batch-bar .sel-info{font-weight:700;color:var(--primary);white-space:nowrap}
 .batch-bar .sep{width:1px;height:18px;background:var(--border)}
+.batch-bar .btn-pair{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 /* 网格与五种视图 */
 /* 视图1：按屏宽自动分布，小屏约2列、大屏自动增多；卡片更小一屏看更多 */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,165px),1fr));gap:10px}
@@ -600,15 +604,17 @@ body:has(.mask.show) .fab{display:none}
         <button class="btn btn-ghost btn-sm" id="selAll">全选</button>
         <button class="btn btn-ghost btn-sm" id="selNone">清空选择</button>
         <span class="sep"></span>
-        <select id="batchCat"><option value="">移动到分类…</option></select>
+        <div class="batch-cat-pick"><button type="button" id="batchCatToggle">移动到分类…</button><div class="cat-pick" id="batchCatPick"></div></div>
         <button class="btn btn-ghost btn-sm" id="batchMove">移动</button>
         <span class="sep"></span>
         <input id="batchTag" placeholder="输入标签" style="width:96px">
         <button class="btn btn-ghost btn-sm" id="batchAddTag">加标签</button>
         <button class="btn btn-ghost btn-sm" id="batchDelTag">去标签</button>
         <span class="sep"></span>
-        <button class="btn btn-ghost btn-sm" id="batchMarkOk" title="把选中网站标为可访问">标可访问</button>
-        <button class="btn btn-ghost btn-sm" id="batchMarkErr" title="把选中网站标为失效">标失效</button>
+        <span class="btn-pair">
+          <button class="btn btn-ghost btn-sm" id="batchMarkOk" title="把选中网站标为可访问">标可访问</button>
+          <button class="btn btn-ghost btn-sm" id="batchMarkErr" title="把选中网站标为失效">标失效</button>
+        </span>
         <span class="sep"></span>
         <button class="btn btn-danger btn-sm" id="batchDel">删除</button>
         <button class="btn btn-primary btn-sm" id="batchExit">完成</button>
@@ -1019,7 +1025,7 @@ function render(){
   }).join(''):'<span style="font-size:12px;color:var(--text-3)">'+(state.tags.length?'无匹配标签':'暂无标签')+'</span>';
   document.querySelectorAll('#chipViewSwitch button').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-chipview')===state.ui.chipView)});
 
-  document.getElementById('batchCat').innerHTML='<option value="">移动到分类…</option>'+state.categories.map(function(c){return '<option value="'+esc(c)+'">'+esc(c)+'</option>'}).join('');
+  renderBatchCatPick();
   var sval=state.ui.search||'';
   var ssi=document.getElementById('sideSearchInput'),msi=document.getElementById('searchInput');
   if(ssi&&ssi.value!==sval)ssi.value=sval;
@@ -1286,6 +1292,48 @@ document.getElementById('catPick').addEventListener('click',function(e){
   }
 });
 document.getElementById('fCat').addEventListener('input',function(){renderCatPick()});
+/* 批量条「移动到分类」：与添加网站一致的层级树选择器 */
+var batchCatFold={},batchCatValue='';
+function renderBatchCatPick(){
+  var box=document.getElementById('batchCatPick');if(!box)return;
+  var inc=categoryCountsInclusive(),cur=batchCatValue;
+  function catChildren(parent){return orderedCategories().filter(function(c){return c!=='未分类'&&catParent(c)===parent})}
+  function tree(parent,depth){
+    if(depth>6)return '';
+    var h='';
+    catChildren(parent).forEach(function(c){
+      var full=c,label=c.slice(c.lastIndexOf('/')+1);
+      var kids=catChildren(full),folded=!batchCatFold[full],lv=catLv(depth);
+      var caret=kids.length
+        ?'<span class="cat-caret cat-lv'+lv+(folded?' folded':'')+'" data-bfold="'+esc(full)+'" title="'+(folded?'展开子分类':'收起子分类')+'"></span>'
+        :'<span class="cat-caret spacer"></span>';
+      h+='<div class="cat-node cat-lv'+lv+'" style="padding-left:'+(6+depth*15)+'px" data-bcat="'+esc(full)+'" title="'+esc(full)+'">'+caret+'<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/></svg><span class="cat-label">'+esc(label)+'</span><span class="count">'+(inc[full]||0)+'</span></div>';
+      if(kids.length&&!folded)h+=tree(full,depth+1);
+    });
+    return h;
+  }
+  var html=tree('',0);
+  if(state.categories.indexOf('未分类')>=0||(inc['未分类']||0)>0){
+    html='<div class="cat-node" data-bcat="未分类"><span class="cat-caret spacer"></span><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/></svg><span class="cat-label">未分类</span><span class="count">'+(inc['未分类']||0)+'</span></div>'+html;
+  }
+  box.innerHTML=html;
+}
+document.getElementById('batchCatToggle').onclick=function(){
+  var box=document.getElementById('batchCatPick'),on=box.classList.toggle('open');
+  this.textContent=on?'▴ 收起分类':(batchCatValue||'移动到分类…');
+  if(on)renderBatchCatPick();
+};
+document.getElementById('batchCatPick').addEventListener('click',function(e){
+  var f=e.target.closest('[data-bfold]');
+  if(f){var k=f.getAttribute('data-bfold');batchCatFold[k]=!batchCatFold[k];renderBatchCatPick();return}
+  var it=e.target.closest('[data-bcat]');
+  if(it){
+    batchCatValue=it.getAttribute('data-bcat');
+    this.classList.remove('open');
+    document.getElementById('batchCatToggle').textContent=batchCatValue;
+    renderBatchCatPick();
+  }
+});
 /* 添加/编辑网站：输入网址即查重 */
 function checkUrlDuplicate(){
   var tip=document.getElementById('urlDupTip');if(!tip)return;
@@ -1610,11 +1658,13 @@ document.getElementById('selAll').onclick=function(){state.ui.selected=filtered(
 document.getElementById('selNone').onclick=function(){state.ui.selected=[];updateSelection()};
 document.getElementById('batchExit').onclick=function(){state.ui.batch=false;state.ui.selected=[];render()};
 document.getElementById('batchMove').onclick=function(){
-  var cat=document.getElementById('batchCat').value;
+  var cat=batchCatValue;
   if(!cat){toast('请先选择目标分类','error');return}
   if(!state.ui.selected.length){toast('请先选择网站','error');return}
   var n=0;state.sites.forEach(function(s){if(state.ui.selected.indexOf(s.id)>=0){s.category=cat;n++}});
-  syncTaxonomy();save();render();toast('已将 '+n+' 个网站移至「'+cat+'」','success');
+  syncTaxonomy();save();render();
+  batchCatValue='';batchCatFold={};document.getElementById('batchCatPick').classList.remove('open');document.getElementById('batchCatToggle').textContent='移动到分类…';renderBatchCatPick();
+  toast('已将 '+n+' 个网站移至「'+cat+'」','success');
 };
 document.getElementById('batchAddTag').onclick=function(){
   var v=document.getElementById('batchTag').value.trim();
