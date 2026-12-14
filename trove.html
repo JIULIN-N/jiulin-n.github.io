@@ -1325,7 +1325,13 @@ document.getElementById('batchCatToggle').onclick=function(){
 };
 document.getElementById('batchCatPick').addEventListener('click',function(e){
   var f=e.target.closest('[data-bfold]');
-  if(f){var k=f.getAttribute('data-bfold');batchCatFold[k]=!batchCatFold[k];renderBatchCatPick();return}
+  if(f){
+    var k=f.getAttribute('data-bfold');batchCatFold[k]=!batchCatFold[k];
+    // 点箭头展开时同步选中该文件夹，避免沿用上一次的目标分类
+    var row=f.closest('[data-bcat]');
+    if(row){batchCatValue=row.getAttribute('data-bcat');document.getElementById('batchCatToggle').textContent=batchCatValue;}
+    renderBatchCatPick();return
+  }
   var it=e.target.closest('[data-bcat]');
   if(it){
     batchCatValue=it.getAttribute('data-bcat');
@@ -1656,7 +1662,7 @@ document.getElementById('batchBtn').onclick=function(){
 };
 document.getElementById('selAll').onclick=function(){state.ui.selected=filtered().map(function(s){return s.id});updateSelection()};
 document.getElementById('selNone').onclick=function(){state.ui.selected=[];updateSelection()};
-document.getElementById('batchExit').onclick=function(){state.ui.batch=false;state.ui.selected=[];render()};
+document.getElementById('batchExit').onclick=function(){state.ui.batch=false;state.ui.selected=[];batchCatValue='';batchCatFold={};document.getElementById('batchCatToggle').textContent='移动到分类…';render()};
 document.getElementById('batchMove').onclick=function(){
   var cat=batchCatValue;
   if(!cat){toast('请先选择目标分类','error');return}
