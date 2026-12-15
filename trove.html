@@ -404,6 +404,8 @@ body:has(.mask.show) .fab{display:none}
 .url-dup-tip.ok{background:var(--ok-soft,rgba(22,163,74,.1));color:var(--ok,var(--success,#16a34a))}
 .url-dup-tip b{font-weight:700}
 .url-dup-tip .jump{color:var(--primary);cursor:pointer;text-decoration:underline;margin-left:6px;white-space:nowrap}
+.url-dup-tip .clean{display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:11px;font-weight:700;line-height:1.7;cursor:pointer;vertical-align:middle;-webkit-appearance:none;appearance:none}
+.url-dup-tip .clean:active{opacity:.65}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .modal-foot{display:flex;justify-content:flex-end;gap:9px;margin-top:22px;padding-top:18px;border-top:1px solid var(--border)}
 .opt-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border);gap:12px}
@@ -544,7 +546,7 @@ body:has(.mask.show) .fab{display:none}
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">1.1</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">1.2</span></h1></div>
     </div>
     <div class="header-actions">
       <button class="icon-btn" id="themeBtn" title="切换深色/浅色主题"></button>
@@ -1408,6 +1410,14 @@ function editUrlKeys(){
   document.getElementById('fAltUrls').value.split(/\n+/).forEach(function(x){add(x.trim())});
   return keys;
 }
+function cleanupDupSite(site){
+  if(!site)return false;
+  if(!confirm('确定清理重复卡片「'+(site.name||getDomain(site.url))+'」吗？删除后不可恢复。'))return false;
+  state.sites=state.sites.filter(function(x){return x.id!==site.id});
+  if(state.ui.selected)state.ui.selected=state.ui.selected.filter(function(x){return x!==site.id});
+  save();render();toast('已清理重复卡片','success');
+  return true;
+}
 function checkUrlDuplicate(){
   var tip=document.getElementById('urlDupTip');if(!tip)return;
   tip.className='url-dup-tip';tip.innerHTML='';
@@ -1420,11 +1430,13 @@ function checkUrlDuplicate(){
   });
   if(hit){
     tip.className='url-dup-tip show dup';
-    tip.innerHTML='⚠ 已存在：<b>'+esc(hit.name||getDomain(hit.url))+'</b>'+(hit.category?'（'+esc(hit.category)+'）':'')+(hitKey&&hitKey!==urlKey(hit.url)?'（命中备用网址）':'')+'<span class="jump" id="dupJump">查看</span>';
+    tip.innerHTML='⚠ 已存在：<b>'+esc(hit.name||getDomain(hit.url))+'</b>'+(hit.category?'（'+esc(hit.category)+'）':'')+(hitKey&&hitKey!==urlKey(hit.url)?'（命中备用网址）':'')+'<span class="jump" id="dupJump">查看</span><button type="button" class="clean" id="dupClean">清理重复卡片</button>';
     var j=document.getElementById('dupJump');
     if(j)j.onclick=function(){closeMask('editMask');state.ui.category=hit.category||'未分类';state.ui.catInclusive=false;state.ui.search='';state.ui.tag=null;state.ui.status='all';render();setTimeout(function(){
       var card=document.querySelector('[data-id="'+hit.id+'"]');if(card){card.scrollIntoView({block:'center',behavior:'smooth'});card.classList.add('flash');setTimeout(function(){card.classList.remove('flash')},1600)}
     },120)};
+    var c=document.getElementById('dupClean');
+    if(c)c.onclick=function(){if(cleanupDupSite(hit))checkUrlDuplicate()};
   }else{
     tip.className='url-dup-tip show ok';
     tip.textContent='✓ 未发现重复网址，可以继续填写';
@@ -1514,7 +1526,11 @@ document.getElementById('editForm').addEventListener('submit',function(e){
     var ks=siteAllKeys(s);
     newKeys.forEach(function(k){if(!dup&&ks.indexOf(k)>=0)dup=s});
   });
-  if(dup){toast('网址已存在：'+(dup.name||getDomain(dup.url))+'，'+(id?'未保存':'未重复添加'),'error');checkUrlDuplicate();return}
+  if(dup){
+    if(!confirm('网址已存在：「'+(dup.name||getDomain(dup.url))+'」。\n是否清理这张重复卡片并继续保存当前网站？')){toast('网址已存在：'+(dup.name||getDomain(dup.url))+'，'+(id?'未保存':'未重复添加'),'error');checkUrlDuplicate();return}
+    state.sites=state.sites.filter(function(x){return x.id!==dup.id});
+    if(state.ui.selected)state.ui.selected=state.ui.selected.filter(function(x){return x!==dup.id});
+  }
   if(id){
     var s=state.sites.find(function(x){return x.id===id});
     if(s){Object.assign(s,data);s.lastChecked=(st==='unchecked'?null:Date.now())}
