@@ -55,6 +55,7 @@ a{color:inherit;text-decoration:none}
 .footer{text-align:center;padding:48px 0 40px;margin-top:24px;user-select:none}
 .footer-sub{font-size:12px;color:var(--text-3);letter-spacing:.5px;margin-bottom:8px}
 .footer-brand{font-size:13px;font-weight:700;color:var(--text-2);letter-spacing:2px}
+.footer-brand .ver{display:inline-block;margin-left:8px;font-size:11px;font-weight:600;color:var(--primary);background:var(--primary-soft);padding:1px 7px;border-radius:999px;letter-spacing:0;vertical-align:middle}
 /* 顶栏 */
 .header{display:flex;align-items:center;gap:20px;padding:22px 0 18px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:11px;margin-right:auto}
@@ -258,6 +259,7 @@ body:has(.mask.show) .fab{display:none}
 .card-title{font-size:15px;font-weight:700;display:block;line-height:1.4;overflow-wrap:break-word;word-break:break-word;transition:color .15s}
 .card-title:hover{color:var(--primary);text-decoration:underline}
 .card-url{font-size:12px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.alt-badge{margin-left:6px;font-size:10px;color:var(--primary);background:var(--primary-soft);border-radius:999px;padding:1px 6px;vertical-align:middle;white-space:nowrap}
 .card-actions{display:flex;gap:3px;opacity:1;align-items:center}
 .card-actions [data-act="edit"],.card-actions [data-act="del"],.card-actions [data-act="up"],.card-actions [data-act="down"]{display:none}
 .batch .card-actions [data-act="edit"],.batch .card-actions [data-act="del"],.batch .card-actions [data-act="up"],.batch .card-actions [data-act="down"]{display:flex}
@@ -363,6 +365,10 @@ body:has(.mask.show) .fab{display:none}
 .cat-pick .cat-node .cat-caret::before{border-top-color:var(--lvc,var(--text-3))}
 .cat-pick .cat-node .cat-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cat-pick .cat-node .count{margin-left:6px;font-size:11px;color:var(--text-3);background:var(--bg-soft);padding:1px 6px;border-radius:999px;flex:none}
+.cat-pick .cat-node.sel .cat-label{color:var(--primary);font-weight:600}
+.cat-pick .cat-check{flex:none;margin-left:4px;color:var(--primary);font-size:11px;font-weight:700}
+.cat-pick-head{position:sticky;top:-5px;z-index:2;margin:-5px -5px 4px;padding:7px 10px;font-size:11px;color:var(--text-3);background:var(--surface-2);border-bottom:1px solid var(--border)}
+.cat-pick-head b{color:var(--text-2);font-weight:600}
 .cat-pick .cat-hint{font-size:11px;color:var(--text-3);padding:7px 8px 3px;line-height:1.5}
 .url-dup-tip{display:none;font-size:12px;line-height:1.5;margin-top:6px;padding:7px 10px;border-radius:8px}
 .url-dup-tip.show{display:block}
@@ -625,7 +631,7 @@ body:has(.mask.show) .fab{display:none}
 
   <footer class="footer">
     <div class="footer-sub">本地保存 · 一键跳转 · 失效检测</div>
-    <div class="footer-brand">旧林.制作</div>
+    <div class="footer-brand">旧林.制作<span class="ver">v1.0</span></div>
   </footer>
 </div>
 
@@ -644,6 +650,7 @@ body:has(.mask.show) .fab{display:none}
       <input type="hidden" id="fId">
       <div class="field"><label>网站名称 *</label><input id="fName" required maxlength="60" placeholder="例如：MDN Web Docs"></div>
       <div class="field"><label>网址 *（输入即自动查重）</label><input id="fUrl" required placeholder="例如：developer.mozilla.org"><div class="url-dup-tip" id="urlDupTip"></div></div>
+      <div class="field"><label>备用网址（选填，每行一个，主网址打不开时自动切换）</label><textarea id="fAltUrls" style="min-height:58px" placeholder="每行填一个备用网址，例如：&#10;https://mirror.example.com"></textarea></div>
       <div class="field-row">
         <div class="field"><label>分类</label><input id="fCat" placeholder="例如：工作 / 学习" autocomplete="off"><button type="button" class="cat-pick-toggle" id="catPickToggle">▾ 选择分类</button><div class="cat-pick" id="catPick"></div></div>
         <div class="field"><label>标签（逗号分隔）</label><input id="fTags" placeholder="文档, 前端"></div>
@@ -889,7 +896,7 @@ function filtered(){
     }
     if(state.ui.status!=='all'&&(s.status||'unchecked')!==state.ui.status)return false;
     if(state.ui.tag&&(s.tags||[]).indexOf(state.ui.tag)<0)return false;
-    if(q){var hay=[s.name,s.url,getDomain(s.url),s.category,s.note,(s.tags||[]).join(' ')].join(' ').toLowerCase();if(hay.indexOf(q)<0)return false}
+    if(q){var hay=[s.name,s.url,(s.altUrls||[]).join(' '),getDomain(s.url),s.category,s.note,(s.tags||[]).join(' ')].join(' ').toLowerCase();if(hay.indexOf(q)<0)return false}
     return true;
   });
   var sort=state.ui.sort;
@@ -1098,7 +1105,7 @@ function render(){
     var tags=(s.tags||[]).map(function(t){return '<span class="card-tag" data-tag="'+esc(t)+'">#'+esc(t)+'</span>'}).join('');
     return '<div class="card'+(sel?' selected':'')+'" data-id="'+s.id+'" data-status="'+st+'"'+(state.ui.batch?' draggable="true"':'')+' title="'+STATUS_TEXT[st]+'（左侧色条：绿=可访问 / 红=失效 / 黄=检测中 / 灰=未检测）">'+
       '<div class="card-top"><span class="cbx'+(sel?' on':'')+'">✓</span>'+
-        '<div class="card-title-wrap"><a class="card-title" href="'+esc(normalizeUrl(s.url))+'" target="_blank" rel="noopener noreferrer" title="点击在浏览器中打开">'+esc(s.name)+'</a><div class="card-url">'+esc(domain)+'</div></div>'+
+        '<div class="card-title-wrap"><a class="card-title" href="'+esc(normalizeUrl(s.url))+'" target="_blank" rel="noopener noreferrer" title="点击在浏览器中打开">'+esc(s.name)+'</a><div class="card-url">'+esc(domain)+((s.altUrls||[]).length?'<span class="alt-badge" title="备用网址：'+esc(s.altUrls.join(' / '))+'">+'+s.altUrls.length+' 备用</span>':'')+'</div></div>'+
         '<div class="card-actions">'+
           '<button class="mini-btn" data-act="check" title="检测是否可访问"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></button>'+
           '<button class="mini-btn" data-act="edit" title="编辑"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button>'+
@@ -1208,8 +1215,15 @@ function setStatus(id,st,checked){
 async function checkOne(id){
   var s=state.sites.find(function(x){return x.id===id});if(!s)return;
   setStatus(id,'checking',false);
-  var ok=await ping(normalizeUrl(s.url));
-  if(ok==='unknown'){setStatus(id,'unchecked',true)}else{setStatus(id,ok?'ok':'error',true)}
+  var urls=siteUrls(s),ok=false,anyUnknown=false;
+  for(var i=0;i<urls.length;i++){
+    var r=await ping(urls[i]);
+    if(r===true){ok=true;s.activeUrl=urls[i];break}
+    if(r==='unknown')anyUnknown=true;
+  }
+  if(ok){setStatus(id,'ok',true)}
+  else if(anyUnknown){setStatus(id,'unchecked',true)}
+  else{setStatus(id,'error',true)}
   return ok;
 }
 async function checkAll(){
@@ -1262,6 +1276,7 @@ function openEdit(id){
   document.getElementById('fId').value=s?s.id:'';
   document.getElementById('fName').value=s?s.name:'';
   document.getElementById('fUrl').value=s?s.url:'';
+  document.getElementById('fAltUrls').value=s&&s.altUrls?s.altUrls.join('\n'):'';
   document.getElementById('fCat').value=s?(s.category||''):'';
   document.getElementById('fTags').value=s?(s.tags||[]).join(', '):'';
   document.getElementById('fNote').value=s?(s.note||''):'';
@@ -1307,29 +1322,45 @@ function renderBatchCatPick(){
       var caret=kids.length
         ?'<span class="cat-caret cat-lv'+lv+(folded?' folded':'')+'" data-bfold="'+esc(full)+'" title="'+(folded?'展开子分类':'收起子分类')+'"></span>'
         :'<span class="cat-caret spacer"></span>';
-      h+='<div class="cat-node cat-lv'+lv+'" style="padding-left:'+(6+depth*15)+'px" data-bcat="'+esc(full)+'" title="'+esc(full)+'">'+caret+'<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/></svg><span class="cat-label">'+esc(label)+'</span><span class="count">'+(inc[full]||0)+'</span></div>';
+      h+='<div class="cat-node cat-lv'+lv+(cur===full?' sel':'')+'" style="padding-left:'+(6+depth*15)+'px" data-bcat="'+esc(full)+'" title="'+esc(full)+'">'+caret+'<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/></svg><span class="cat-label">'+esc(label)+'</span><span class="count">'+(inc[full]||0)+'</span>'+(cur===full?'<span class="cat-check">✓</span>':'')+'</div>';
       if(kids.length&&!folded)h+=tree(full,depth+1);
     });
     return h;
   }
   var html=tree('',0);
   if(state.categories.indexOf('未分类')>=0||(inc['未分类']||0)>0){
-    html='<div class="cat-node" data-bcat="未分类"><span class="cat-caret spacer"></span><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/></svg><span class="cat-label">未分类</span><span class="count">'+(inc['未分类']||0)+'</span></div>'+html;
+    html='<div class="cat-node'+(cur==='未分类'?' sel':'')+'" data-bcat="未分类"><span class="cat-caret spacer"></span><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/></svg><span class="cat-label">未分类</span><span class="count">'+(inc['未分类']||0)+'</span>'+(cur==='未分类'?'<span class="cat-check">✓</span>':'')+'</div>'+html;
   }
+  html='<div class="cat-pick-head">将移动到：<b>'+esc(batchCatValue||'未选择')+'</b></div>'+html;
   box.innerHTML=html;
 }
 document.getElementById('batchCatToggle').onclick=function(){
   var box=document.getElementById('batchCatPick'),on=box.classList.toggle('open');
   this.textContent=on?'▴ 收起分类':(batchCatValue||'移动到分类…');
-  if(on)renderBatchCatPick();
+  if(on){
+    // 展开当前目标所在层级，并把选中项滚到可见位置
+    if(batchCatValue&&batchCatValue.indexOf('/')>=0){
+      var parts=batchCatValue.split('/'),acc='';
+      for(var i=0;i<parts.length-1;i++){acc=i?acc+'/'+parts[i]:parts[i];batchCatFold[acc]=true;}
+    }
+    renderBatchCatPick();
+    try{var s=box.querySelector('.cat-node.sel');if(s&&s.scrollIntoView)s.scrollIntoView({block:'nearest'});}catch(err){}
+    // 浮层贴近屏幕右边缘时自动左移，避免超出视口被裁掉
+    try{
+      box.style.left='';
+      var br=box.getBoundingClientRect(),vw=window.innerWidth||document.documentElement.clientWidth;
+      var delta=0;
+      if(br.right>vw-10)delta=(vw-10)-br.right;
+      if(br.left+delta<8)delta=8-br.left;
+      if(delta)box.style.left=delta+'px';
+    }catch(err){}
+  }
 };
 document.getElementById('batchCatPick').addEventListener('click',function(e){
   var f=e.target.closest('[data-bfold]');
   if(f){
+    // 箭头只负责展开/收起，不改动已选目标分类
     var k=f.getAttribute('data-bfold');batchCatFold[k]=!batchCatFold[k];
-    // 点箭头展开时同步选中该文件夹，避免沿用上一次的目标分类
-    var row=f.closest('[data-bcat]');
-    if(row){batchCatValue=row.getAttribute('data-bcat');document.getElementById('batchCatToggle').textContent=batchCatValue;}
     renderBatchCatPick();return
   }
   var it=e.target.closest('[data-bcat]');
@@ -1347,7 +1378,7 @@ function checkUrlDuplicate(){
   tip.className='url-dup-tip';tip.innerHTML='';
   if(!raw)return;
   var key=urlKey(raw),curId=document.getElementById('fId').value;
-  var hit=state.sites.find(function(s){return s.id!==curId&&urlKey(s.url)===key});
+  var hit=state.sites.find(function(s){return s.id!==curId&&siteAllKeys(s).indexOf(key)>=0});
   if(hit){
     tip.className='url-dup-tip show dup';
     tip.innerHTML='⚠ 已存在：<b>'+esc(hit.name||getDomain(hit.url))+'</b>'+(hit.category?'（'+esc(hit.category)+'）':'')+'<span class="jump" id="dupJump">查看</span>';
@@ -1423,10 +1454,12 @@ document.getElementById('editForm').addEventListener('submit',function(e){
   if(!name||!url)return;
   var tags=document.getElementById('fTags').value.split(/[,，]/).map(function(t){return t.trim()}).filter(Boolean);
   var st=document.getElementById('fStatus').value||'unchecked';
-  var data={name:name,url:url,category:document.getElementById('fCat').value.trim()||'未分类',tags:tags,note:document.getElementById('fNote').value.trim(),status:st};
+  var pk=urlKey(url),altUrls=[];
+  document.getElementById('fAltUrls').value.split(/\n+/).forEach(function(x){var u=normalizeUrl(x.trim());if(!u)return;if(urlKey(u)===pk||altUrls.indexOf(u)>=0)return;altUrls.push(u)});
+  var data={name:name,url:url,altUrls:altUrls,category:document.getElementById('fCat').value.trim()||'未分类',tags:tags,note:document.getElementById('fNote').value.trim(),status:st};
   // 新增时再次拦截重复网址，避免绕过实时提示强行添加
   if(!id){
-    var key=urlKey(url),dup=state.sites.find(function(s){return urlKey(s.url)===key});
+    var key=pk,dup=state.sites.find(function(s){return siteAllKeys(s).indexOf(key)>=0});
     if(dup){toast('网址已存在：'+(dup.name||getDomain(dup.url))+'，未重复添加','error');checkUrlDuplicate();return}
   }
   if(id){
@@ -1715,6 +1748,49 @@ function openSite(url){
   var w=window.open(url,'_blank','noopener,noreferrer');
   if(!w||w.closed||typeof w.closed==='undefined'){window.location.href=url}
 }
+/* 一个网站的全部网址：主网址 + 备用网址（去重） */
+function siteUrls(s){
+  var out=[],seen={};
+  function add(u){u=normalizeUrl(u||'');if(!u)return;var k=urlKey(u);if(seen[k])return;seen[k]=1;out.push(u)}
+  add(s.url);(s.altUrls||[]).forEach(add);
+  return out;
+}
+/* 查重用的全部 URL key */
+function siteAllKeys(s){
+  var ks=[urlKey(s.url)];
+  (s.altUrls||[]).forEach(function(u){var k=urlKey(u);if(ks.indexOf(k)<0)ks.push(k)});
+  return ks;
+}
+/* 快速探测：短超时，仅判断该地址能否连上；探测不出结果按不可达处理，让打开流程继续尝试下一个 */
+function quickReach(u,ms){
+  u=normalizeUrl(u);
+  var httpsUrl=/^https:\/\//i.test(u)?u:u.replace(/^http:\/\//i,'https://');
+  var httpUrl=/^http:\/\//i.test(u)?u:u.replace(/^https:\/\//i,'http://');
+  var order=(location.protocol==='https:'&&/^http:\/\//i.test(u))?[httpsUrl,httpUrl]:[u,u===httpsUrl?httpUrl:httpsUrl];
+  return probeOne(order[0],ms).then(function(ok){
+    if(ok)return true;
+    return order[1]!==order[0]?probeOne(order[1],Math.max(1000,Math.round(ms/2))):false;
+  });
+}
+/* 打开网站：多网址时先同步开空白页（避免被拦截），探测可用地址后跳转；全部不可达则回退主网址 */
+function openBest(site){
+  var urls=siteUrls(site);
+  if(urls.length<=1){openSite(urls[0]||site.url);return}
+  var w=null;
+  try{w=window.open('about:blank','_blank')}catch(e){}
+  // 主网址优先，其余并发探测
+  Promise.all(urls.map(function(u,i){
+    return (i===0?quickReach(u,1800):quickReach(u,1500)).then(function(ok){return ok?u:''}).catch(function(){return ''});
+  })).then(function(res){
+    var picked=res[0];
+    if(!picked){for(var i=1;i<res.length;i++){if(res[i]){picked=res[i];break}}}
+    var usedAlt=!!picked&&picked!==urls[0];
+    if(!picked)picked=urls[0];
+    if(w&&!w.closed){try{w.location.href=picked;w.opener=null;}catch(e){try{w.location=picked}catch(e2){window.location.href=picked}}}
+    else{window.location.href=picked}
+    if(usedAlt){site.activeUrl=picked;save();toast('主网址打不开，已切换备用网址打开','success')}
+  });
+}
 /* ============ 自定义顺序：把新的可见顺序写回 state.sites（保留不可见项原位置） ============ */
 function reorderSites(newOrderIds){
   var map={};state.sites.forEach(function(s){map[s.id]=s});
@@ -1927,7 +2003,8 @@ document.getElementById('grid').addEventListener('click',function(e){
   if(link){
     e.preventDefault();
     if(state.ui.batch){toggleSelect(id);return}
-    openSite(link.getAttribute('href'));
+    var _site=state.sites.find(function(x){return x.id===id});
+    if(_site)openBest(_site);else openSite(link.getAttribute('href'));
     setTimeout(function(){link.blur()},0);
     return;
   }
@@ -2278,16 +2355,19 @@ function parseCatalogCsv(text){
   function find(){for(var i=0;i<arguments.length;i++){var k=head.indexOf(String(arguments[i]).toLowerCase());if(k>=0)return k}return -1}
   var iUrl=find('网址','链接','url','link','地址');if(iUrl<0)return [];
   var iName=find('名称','标题','name','title'),iCat=find('分类','category'),
-      iTags=find('标签','tags'),iNote=find('备注','note'),iStat=find('状态','status');
+      iTags=find('标签','tags'),iNote=find('备注','note'),iStat=find('状态','status'),
+      iAlt=find('备用网址','备用','alt','alturls');
   var out=[];
   for(var r=1;r<rows.length;r++){
     var row=rows[r];if(!row||!row.length)continue;
     var u=String(row[iUrl]||'').trim();if(!/^https?:\/\//i.test(u))continue;
     var st=iStat>=0?String(row[iStat]||'').trim():'';
     var status=/不可访问|失效|打不开|error/i.test(st)?'error':(/可访问|正常|ok/i.test(st)?'ok':'unchecked');
+    var alts=[];
+    if(iAlt>=0){String(row[iAlt]||'').split(/[|\n]+/).forEach(function(x){var a=normalizeUrl(x.trim());if(a&&urlKey(a)!==urlKey(u)&&alts.indexOf(a)<0)alts.push(a)})}
     out.push({
       name:(iName>=0?String(row[iName]||'').trim():'')||getDomain(u),
-      url:normalizeUrl(u),
+      url:normalizeUrl(u),altUrls:alts,
       category:iCat>=0?String(row[iCat]||'').trim():'',
       tags:iTags>=0?String(row[iTags]||'').split(/[\s,;，；、]+/).filter(Boolean):[],
       note:iNote>=0?String(row[iNote]||'').trim():'',
@@ -2369,8 +2449,8 @@ function exportHTML(){
   toast('已导出浏览器书签文件','success');
 }
 function exportCSV(){
-  var head=['名称','网址','分类','标签','备注','状态','最后检测时间'];
-  var rows=state.sites.map(function(s){return [s.name,normalizeUrl(s.url),s.category||'',(s.tags||[]).join(' '),s.note||'',STATUS_TEXT[s.status||'unchecked'],s.lastChecked?new Date(s.lastChecked).toLocaleString('zh-CN'):'']});
+  var head=['名称','网址','备用网址','分类','标签','备注','状态','最后检测时间'];
+  var rows=state.sites.map(function(s){return [s.name,normalizeUrl(s.url),(s.altUrls||[]).join(' | '),s.category||'',(s.tags||[]).join(' '),s.note||'',STATUS_TEXT[s.status||'unchecked'],s.lastChecked?new Date(s.lastChecked).toLocaleString('zh-CN'):'']});
   var csv=[head].concat(rows).map(function(r){return r.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(',')}).join('\r\n');
   download('网站清单_'+stamp()+'.csv',csv,'text/csv;charset=utf-8');
   toast('已导出 CSV 表格','success');
@@ -2446,6 +2526,7 @@ function importJSONBackup(text){
   if(Array.isArray(d.tags))d.tags.forEach(function(t){if(state.tags.indexOf(t)<0)state.tags.push(t)});
   var clean=list.map(function(s){return {
     id:uid(),name:String(s.name||'未命名'),url:normalizeUrl(s.url||''),
+    altUrls:Array.isArray(s.altUrls)?s.altUrls.map(normalizeUrl).filter(Boolean):[],
     category:String(s.category||'未分类'),tags:Array.isArray(s.tags)?s.tags.map(String):[],
     note:String(s.note||''),status:['ok','error','unchecked'].indexOf(s.status)>=0?s.status:'unchecked',
     lastChecked:s.lastChecked||null,createdAt:s.createdAt||Date.now()
