@@ -42,8 +42,10 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 button,a,.side-item,.tag-chip,.card,.mini-btn,.icon-btn,.vbtn,.tab,.text-btn{ -webkit-user-select:none;user-select:none;outline:none }
 /* 彻底去掉点击/跳转后残留的蓝色文字选中剪影与焦点高亮 */
-::selection{background:transparent;color:inherit}
+::selection{background:rgba(79,70,229,.22);color:inherit}
 .card *{-webkit-user-select:none;user-select:none}
+.card .card-title,.card .card-url,.card .card-note{-webkit-user-select:text;user-select:text}
+.batch .card .card-title,.batch .card .card-url,.batch .card .card-note{-webkit-user-select:none;user-select:none}
 a:focus,a:active,a:focus-visible{outline:none!important;-webkit-tap-highlight-color:transparent!important;background:transparent;color:inherit}
 body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;min-height:100vh;transition:background .25s,color .25s}
 button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
@@ -275,6 +277,12 @@ body:has(.mask.show) .fab{display:none}
 .check-time{font-size:11px;color:var(--text-3);margin-right:auto}
 .open-link{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--primary);font-weight:600;padding:4px 8px;border-radius:7px;transition:.12s}
 .open-link:hover{background:var(--primary-soft)}
+.copy-link{display:inline-flex;align-items:center;font-size:12px;color:var(--text-2);padding:4px 8px;border-radius:7px;transition:.12s;background:none;border:none;cursor:pointer;font-family:inherit}
+.copy-link:hover{background:var(--surface-2);color:var(--primary)}
+.grid.masonry .copy-link{font-size:11px;padding:3px 6px}
+.grid.compact .copy-link{font-size:11px;padding:2px 4px}
+.grid.mini .copy-link{font-size:10px;padding:2px 4px}
+.grid.list .copy-link{padding:4px 8px}
 /* 视图2：三列极简，只显示名称+打开，最干净 */
 .grid.compact{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .grid.compact .card{padding:10px 10px 9px 13px;gap:6px;border-radius:10px}
@@ -338,7 +346,9 @@ body:has(.mask.show) .fab{display:none}
 .empty{text-align:center;padding:70px 20px;color:var(--text-3)}
 .empty .big{font-size:15px;color:var(--text-2);margin-bottom:8px;font-weight:600}
 /* 弹窗 */
-.mask{position:fixed;inset:0;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+.mask{position:fixed;inset:0;background:rgba(15,23,42,.58);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+/* 移动端弹窗打开时隐藏背后的卡片网格，避免输入法弹出重排大量卡片导致卡顿 */
+@media (max-width:860px){body.modal-open .app{visibility:hidden}}
 .mask.show{display:flex}
 /* 输入法弹起导致可视高度变小时，弹窗靠上排布，避免输入框被键盘顶出可视区 */
 @media (max-height:600px){.mask{align-items:flex-start;padding-top:14px}.modal{max-height:calc(100vh - 28px)}}
@@ -516,7 +526,7 @@ body:has(.mask.show) .fab{display:none}
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">1.0</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">1.1</span></h1></div>
     </div>
     <div class="header-actions">
       <button class="icon-btn" id="themeBtn" title="切换深色/浅色主题"></button>
@@ -1117,6 +1127,7 @@ function render(){
       (s.note?'<div class="card-note">'+esc(s.note)+'</div>':'')+
       (tags?'<div class="card-tags">'+tags+'</div>':'')+
       '<div class="card-foot"><span class="check-time">'+(s.lastChecked?'检测于 '+fmtTime(s.lastChecked):'')+'</span>'+
+        '<button type="button" class="copy-link" data-act="copy" title="复制该网站网址">复制</button>'+
         '<a class="open-link" href="'+esc(normalizeUrl(s.url))+'" target="_blank" rel="noopener noreferrer" title="在新标签页打开">打开 <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></a>'+
       '</div>'+
       '<div class="drop-mark"></div>'+
@@ -1371,17 +1382,27 @@ document.getElementById('batchCatPick').addEventListener('click',function(e){
     renderBatchCatPick();
   }
 });
-/* 添加/编辑网站：输入网址即查重 */
+/* 添加/编辑网站：输入网址即查重（主网址与备用网址都参与） */
+function editUrlKeys(){
+  var keys=[];
+  function add(v){var k=urlKey(v||'');if(k&&keys.indexOf(k)<0)keys.push(k)}
+  add(document.getElementById('fUrl').value.trim());
+  document.getElementById('fAltUrls').value.split(/\n+/).forEach(function(x){add(x.trim())});
+  return keys;
+}
 function checkUrlDuplicate(){
   var tip=document.getElementById('urlDupTip');if(!tip)return;
-  var raw=document.getElementById('fUrl').value.trim();
   tip.className='url-dup-tip';tip.innerHTML='';
-  if(!raw)return;
-  var key=urlKey(raw),curId=document.getElementById('fId').value;
-  var hit=state.sites.find(function(s){return s.id!==curId&&siteAllKeys(s).indexOf(key)>=0});
+  var keys=editUrlKeys();if(!keys.length)return;
+  var curId=document.getElementById('fId').value;
+  var hit=null,hitKey='';
+  state.sites.forEach(function(s){
+    if(hit||s.id===curId)return;
+    siteAllKeys(s).forEach(function(k){if(!hit&&keys.indexOf(k)>=0){hit=s;hitKey=k}});
+  });
   if(hit){
     tip.className='url-dup-tip show dup';
-    tip.innerHTML='⚠ 已存在：<b>'+esc(hit.name||getDomain(hit.url))+'</b>'+(hit.category?'（'+esc(hit.category)+'）':'')+'<span class="jump" id="dupJump">查看</span>';
+    tip.innerHTML='⚠ 已存在：<b>'+esc(hit.name||getDomain(hit.url))+'</b>'+(hit.category?'（'+esc(hit.category)+'）':'')+(hitKey&&hitKey!==urlKey(hit.url)?'（命中备用网址）':'')+'<span class="jump" id="dupJump">查看</span>';
     var j=document.getElementById('dupJump');
     if(j)j.onclick=function(){closeMask('editMask');state.ui.category=hit.category||'未分类';state.ui.catInclusive=false;state.ui.search='';state.ui.tag=null;state.ui.status='all';render();setTimeout(function(){
       var card=document.querySelector('[data-id="'+hit.id+'"]');if(card){card.scrollIntoView({block:'center',behavior:'smooth'});card.classList.add('flash');setTimeout(function(){card.classList.remove('flash')},1600)}
@@ -1391,8 +1412,17 @@ function checkUrlDuplicate(){
     tip.textContent='✓ 未发现重复网址，可以继续填写';
   }
 }
-document.getElementById('fUrl').addEventListener('input',checkUrlDuplicate);
+var _dupTimer=null;
+function checkUrlDuplicateLazy(){clearTimeout(_dupTimer);_dupTimer=setTimeout(checkUrlDuplicate,120)}
+document.getElementById('fUrl').addEventListener('input',checkUrlDuplicateLazy);
 document.getElementById('fUrl').addEventListener('blur',checkUrlDuplicate);
+document.getElementById('fAltUrls').addEventListener('input',checkUrlDuplicateLazy);
+document.getElementById('fAltUrls').addEventListener('blur',checkUrlDuplicate);
+/* 点击网址输入框快速全选，方便复制或覆盖 */
+(function(){
+  var fu=document.getElementById('fUrl');if(!fu)return;
+  fu.addEventListener('click',function(){if(this.value){try{this.select();this.setSelectionRange(0,this.value.length)}catch(e){}}});
+})();
 /* 关闭弹窗后复位移动端缩放，避免输入法放大页面后不还原 */
 function resetViewportZoom(){
   if(!('ontouchstart' in window))return;
@@ -1417,6 +1447,7 @@ function openMask(id){
     bodyLocked=true;
   }
   document.getElementById(id).classList.add('show');
+  document.body.classList.add('modal-open');
 }
 function closeMask(id){
   document.getElementById(id).classList.remove('show');
@@ -1425,6 +1456,7 @@ function closeMask(id){
   manageEditing=null;
   var any=Array.prototype.some.call(document.querySelectorAll('.mask'),function(m){return m.classList.contains('show')});
   if(!any&&bodyLocked){
+    document.body.classList.remove('modal-open');
     document.body.style.position='';
     document.body.style.top='';
     document.body.style.left='';
@@ -1442,7 +1474,7 @@ document.addEventListener('focusin',function(e){
   if(!el||!el.closest||!el.closest('.mask'))return;
   if(!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))return;
   setTimeout(function(){
-    try{el.scrollIntoView({block:'center',behavior:'smooth'})}
+    try{el.scrollIntoView({block:'center'})}
     catch(x){try{el.scrollIntoView()}catch(y){}}
   },280);
 });
@@ -1457,11 +1489,14 @@ document.getElementById('editForm').addEventListener('submit',function(e){
   var pk=urlKey(url),altUrls=[];
   document.getElementById('fAltUrls').value.split(/\n+/).forEach(function(x){var u=normalizeUrl(x.trim());if(!u)return;if(urlKey(u)===pk||altUrls.indexOf(u)>=0)return;altUrls.push(u)});
   var data={name:name,url:url,altUrls:altUrls,category:document.getElementById('fCat').value.trim()||'未分类',tags:tags,note:document.getElementById('fNote').value.trim(),status:st};
-  // 新增时再次拦截重复网址，避免绕过实时提示强行添加
-  if(!id){
-    var key=pk,dup=state.sites.find(function(s){return siteAllKeys(s).indexOf(key)>=0});
-    if(dup){toast('网址已存在：'+(dup.name||getDomain(dup.url))+'，未重复添加','error');checkUrlDuplicate();return}
-  }
+  // 提交时再次拦截重复网址（主网址+备用网址，编辑时排除自己）
+  var newKeys=[pk].concat(altUrls.map(urlKey)),dup=null;
+  state.sites.forEach(function(s){
+    if(dup||s.id===id)return;
+    var ks=siteAllKeys(s);
+    newKeys.forEach(function(k){if(!dup&&ks.indexOf(k)>=0)dup=s});
+  });
+  if(dup){toast('网址已存在：'+(dup.name||getDomain(dup.url))+'，'+(id?'未保存':'未重复添加'),'error');checkUrlDuplicate();return}
   if(id){
     var s=state.sites.find(function(x){return x.id===id});
     if(s){Object.assign(s,data);s.lastChecked=(st==='unchecked'?null:Date.now())}
@@ -1743,6 +1778,35 @@ document.getElementById('batchDel').onclick=function(){
 };
 
 /* 打开网站：优先新标签页，被拦截时降级为当前页跳转，保证一定能打开 */
+function legacyCopyText(t){
+  try{
+    var ta=document.createElement('textarea');
+    ta.value=t;ta.setAttribute('readonly','');
+    ta.style.position='fixed';ta.style.top='0';ta.style.left='0';ta.style.opacity='0';
+    document.body.appendChild(ta);
+    ta.focus();ta.select();try{ta.setSelectionRange(0,t.length)}catch(e){}
+    var ok=false;try{ok=document.execCommand('copy')}catch(e){}
+    ta.blur();ta.remove();
+    return ok;
+  }catch(e){return false}
+}
+function copyText(t){
+  t=String(t||'');
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    return navigator.clipboard.writeText(t).then(function(){return true}).catch(function(){return legacyCopyText(t)});
+  }
+  return Promise.resolve(legacyCopyText(t));
+}
+/* 复制网站网址：优先已确认可用的地址，否则主网址 */
+function copySiteUrl(s){
+  if(!s)return;
+  var urls=siteUrls(s);
+  var u=(s.activeUrl&&urls.indexOf(normalizeUrl(s.activeUrl))>=0)?normalizeUrl(s.activeUrl):normalizeUrl(s.url);
+  copyText(u).then(function(ok){
+    if(ok)toast('已复制网址：'+(urls.length>1?u:getDomain(u)),'success');
+    else toast('复制失败，请手动长按选择网址','error');
+  });
+}
 function openSite(url){
   url=normalizeUrl(url);
   var w=window.open(url,'_blank','noopener,noreferrer');
@@ -1985,6 +2049,7 @@ document.getElementById('grid').addEventListener('click',function(e){
   if(btn){
     var act=btn.getAttribute('data-act');
     if(act==='check'){checkOne(id);return}
+    if(act==='copy'){var cs=state.sites.find(function(x){return x.id===id});if(cs)copySiteUrl(cs);return}
     if(!state.ui.batch)return;
     if(act==='up'){moveCard(id,-1);return}
     if(act==='down'){moveCard(id,1);return}
@@ -2458,8 +2523,18 @@ function exportCSV(){
 /* 查重 */
 function urlKey(url){try{var u=new URL(normalizeUrl(url));return (u.hostname.replace(/^www\./,'')+u.pathname.replace(/\/+$/,'')+u.search).toLowerCase()}catch(e){return normalizeUrl(url).toLowerCase().replace(/\/+$/,'')}}
 function findDuplicates(list){
-  var map={};list.forEach(function(s){var k=urlKey(s.url||'');(map[k]||(map[k]=[])).push(s)});
-  return Object.keys(map).filter(function(k){return map[k].length>1}).map(function(k){return map[k]});
+  var parent=[];for(var i=0;i<list.length;i++)parent[i]=i;
+  function find(x){while(parent[x]!==x){parent[x]=parent[parent[x]];x=parent[x]}return x}
+  function union(a,b){var ra=find(a),rb=find(b);if(ra!==rb)parent[rb]=ra}
+  var map={};
+  list.forEach(function(s,i){
+    siteAllKeys(s).forEach(function(k){
+      if(map[k]!==undefined)union(map[k],i);else map[k]=i;
+    });
+  });
+  var groups={};
+  list.forEach(function(s,i){var r=find(i);(groups[r]||(groups[r]=[])).push(s)});
+  return Object.keys(groups).map(function(k){return groups[k]}).filter(function(g){return g.length>1});
 }
 function dupDesc(text){document.getElementById('dupDesc').textContent=text}
 function renderDupGroups(groups){
@@ -2502,16 +2577,29 @@ document.getElementById('dupConfirm').onclick=function(){
   }
   closeMask('dupMask');
 };
+function siteOverlap(keys,pool){
+  for(var i=0;i<pool.length;i++){
+    var ks=siteAllKeys(pool[i]);
+    for(var j=0;j<keys.length;j++){if(ks.indexOf(keys[j])>=0)return pool[i]}
+  }
+  return null;
+}
 function doImport(list,mode){
   var added=0,updated=0,skipped=0;
   if(mode==='overwrite'){
-    var map={};list.forEach(function(s){map[urlKey(s.url)]=s});
-    state.sites=state.sites.map(function(s){var ns=map[urlKey(s.url)];if(ns){updated++;var merged=Object.assign({},ns);merged.id=s.id;return merged}return s});
-    var exists={};state.sites.forEach(function(s){exists[urlKey(s.url)]=true});
-    list.forEach(function(s){var k=urlKey(s.url);if(!exists[k]){state.sites.push(s);exists[k]=true;added++}});
+    list.forEach(function(s){
+      var keys=siteAllKeys(s),hit=siteOverlap(keys,state.sites);
+      if(hit){
+        var idx=state.sites.indexOf(hit),merged=Object.assign({},s);merged.id=hit.id;
+        state.sites[idx]=merged;updated++;
+      }else{state.sites.push(s);added++}
+    });
   }else if(mode==='skip'){
-    var exists={};state.sites.forEach(function(s){exists[urlKey(s.url)]=true});
-    list.forEach(function(s){var k=urlKey(s.url);if(exists[k]){skipped++;return}state.sites.push(s);exists[k]=true;added++});
+    list.forEach(function(s){
+      var keys=siteAllKeys(s);
+      if(siteOverlap(keys,state.sites)){skipped++;return}
+      state.sites.push(s);added++;
+    });
   }else{state.sites=state.sites.concat(list);added=list.length}
   syncTaxonomy();save();render();
   toast('导入完成：新增 '+added+(mode==='skip'?'，跳过重复 '+skipped:'')+(mode==='overwrite'?'，覆盖 '+updated:''),'success');
@@ -2532,9 +2620,17 @@ function importJSONBackup(text){
     lastChecked:s.lastChecked||null,createdAt:s.createdAt||Date.now()
   }}).filter(function(s){return s.url});
   if(!clean.length){toast('文件中没有有效的网站数据','error');return}
-  var existing={};state.sites.forEach(function(s){existing[urlKey(s.url)]=true});
-  var seen={},dups=[];
-  clean.forEach(function(s){var k=urlKey(s.url),old=state.sites.find(function(x){return urlKey(x.url)===k});if((existing[k]||seen[k])&&!dups.some(function(x){return x.key===k}))dups.push({key:k,site:s,old:old});seen[k]=true});
+  var existingKeys={};state.sites.forEach(function(s){siteAllKeys(s).forEach(function(k){existingKeys[k]=true})});
+  var seenKeys={},dups=[];
+  clean.forEach(function(s){
+    var keys=siteAllKeys(s),hitKey=null,internal=false;
+    keys.forEach(function(k){if(existingKeys[k]&&!hitKey)hitKey=k;if(seenKeys[k])internal=true});
+    if(hitKey||internal){
+      var old=hitKey?state.sites.find(function(x){return siteAllKeys(x).indexOf(hitKey)>=0}):null;
+      dups.push({key:hitKey||keys[0],site:s,old:old});
+    }
+    keys.forEach(function(k){seenKeys[k]=true});
+  });
   if(dups.length){
     pendingImport={list:clean,dups:dups};dupMode='import';
     document.getElementById('dupTitle').textContent='导入查重提醒';
@@ -2550,12 +2646,12 @@ function importJSONBackup(text){
 /* 网址提取预览：候选列表与交互 */
 var extractedSites=[];
 function renderExtractList(){
-  var exist={};state.sites.forEach(function(s){exist[urlKey(s.url)]=true});
+  var exist={};state.sites.forEach(function(s){siteAllKeys(s).forEach(function(k){exist[k]=true})});
   var sel=document.querySelectorAll('#extList input[type=checkbox]:checked').length;
   document.getElementById('extTotal').textContent=extractedSites.length;
   document.getElementById('extCount').textContent='已选 '+sel+' 个';
   document.getElementById('extList').innerHTML=extractedSites.map(function(s,i){
-    var dup=!!exist[urlKey(s.url)];
+    var dup=siteAllKeys(s).some(function(k){return exist[k]});
     return '<div class="ext-item'+(dup?' dup':'')+'">'+
       '<input type="checkbox" data-i="'+i+'"'+(dup?'':' checked')+'>'+
       '<div class="ext-meta"><input class="ext-name-input" data-i="'+i+'" value="'+esc(s.name)+'" title="点击可修改名称"><div class="ext-url">'+esc(normalizeUrl(s.url))+'</div>'+(s.category?'<div class="ext-cat">分类：'+esc(s.category)+'</div>':'')+'</div>'+
@@ -2580,14 +2676,17 @@ document.getElementById('extSelectAll').onchange=function(){
 document.getElementById('extCancel').onclick=function(){closeMask('extractMask')};
 document.getElementById('extConfirm').onclick=function(){
   var cat=document.getElementById('extCategory').value||'未分类';
-  var picks=[],exist={};state.sites.forEach(function(s){exist[urlKey(s.url)]=true});
+  var picks=[],exist={};state.sites.forEach(function(s){siteAllKeys(s).forEach(function(k){exist[k]=true})});
   document.querySelectorAll('#extList input[type=checkbox]:checked').forEach(function(c){
-    var s=extractedSites[+c.getAttribute('data-i')];if(exist[urlKey(s.url)])return;
-    picks.push({id:uid(),name:s.name||getDomain(s.url),url:s.url,category:(s.category||cat),
+    var s=extractedSites[+c.getAttribute('data-i')],ks=siteAllKeys(s);
+    if(ks.some(function(k){return exist[k]}))return;
+    picks.push({id:uid(),name:s.name||getDomain(s.url),url:s.url,
+      altUrls:Array.isArray(s.altUrls)?s.altUrls.slice():[],
+      category:(s.category||cat),
       tags:Array.isArray(s.tags)?s.tags.slice():[],note:s.note||'',
       status:(['ok','error','unchecked'].indexOf(s.status)>=0?s.status:'unchecked'),
       lastChecked:s.lastChecked||null,createdAt:Date.now()});
-    exist[urlKey(s.url)]=true;
+    ks.forEach(function(k){exist[k]=true});
   });
   closeMask('extractMask');
   if(!picks.length){toast('没有可导入的新网址（或都已存在）','error');return}
@@ -2611,9 +2710,14 @@ document.getElementById('fileInput').addEventListener('change',function(e){
   reader.onload=function(){
     try{
       var sites=parseFileToUrls(reader.result,f.name);
-      // 文件内去重
+      // 文件内去重（主网址与备用网址都参与）
       var seen={},uniq=[];
-      sites.forEach(function(s){var k=urlKey(s.url);if(!seen[k]){seen[k]=1;uniq.push(s)}});
+      sites.forEach(function(s){
+        var ks=siteAllKeys(s);
+        if(ks.some(function(k){return seen[k]}))return;
+        ks.forEach(function(k){seen[k]=1});
+        uniq.push(s);
+      });
       extractedSites=uniq;
       var catSel=document.getElementById('extCategory');
       catSel.innerHTML='<option value="未分类">导入到：未分类</option>'+state.categories.map(function(c){return '<option value="'+esc(c)+'">导入到：'+esc(c)+'</option>'}).join('');
