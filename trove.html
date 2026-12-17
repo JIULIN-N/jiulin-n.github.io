@@ -546,7 +546,7 @@ body:has(.mask.show) .fab{display:none}
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">1.2</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">1.3</span></h1></div>
     </div>
     <div class="header-actions">
       <button class="icon-btn" id="themeBtn" title="切换深色/浅色主题"></button>
@@ -1448,10 +1448,20 @@ document.getElementById('fUrl').addEventListener('input',checkUrlDuplicateLazy);
 document.getElementById('fUrl').addEventListener('blur',checkUrlDuplicate);
 document.getElementById('fAltUrls').addEventListener('input',checkUrlDuplicateLazy);
 document.getElementById('fAltUrls').addEventListener('blur',checkUrlDuplicate);
-/* 点击网址输入框快速全选，方便复制或覆盖 */
+/* 网址输入框：鼠标首次点击自动全选（方便复制/覆盖），再次点击或用键盘聚焦后保留光标位置（方便中间修改） */
 (function(){
   var fu=document.getElementById('fUrl');if(!fu)return;
-  fu.addEventListener('click',function(){if(this.value){try{this.select();this.setSelectionRange(0,this.value.length)}catch(e){}}});
+  var mouseDown=false,wasFocused=false;
+  fu.addEventListener('mousedown',function(){mouseDown=true;wasFocused=(document.activeElement===fu)});
+  fu.addEventListener('focus',function(){if(!mouseDown)wasFocused=true});
+  fu.addEventListener('click',function(){
+    mouseDown=false;
+    if(wasFocused)return;
+    if(document.activeElement!==fu)fu.focus();
+    if(this.value){try{this.select();this.setSelectionRange(0,this.value.length)}catch(e){}}
+    wasFocused=true;
+  });
+  fu.addEventListener('blur',function(){wasFocused=false});
 })();
 /* 关闭弹窗后复位移动端缩放，避免输入法放大页面后不还原 */
 function resetViewportZoom(){
