@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1238a-->
+<!--hb:build-b1239a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1238a",VER_LABEL="4.9";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1239a",VER_LABEL="5.0";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -1843,6 +1843,7 @@ var CDB_NAME="htmlbox-db",CDB_STORE="html";
 /* 数据库连接复用：hydrate 一次要读几十上百个 key，原来每个 key 都 indexedDB.open() 一次，
    几十次 open 在主线程排队正是「主屏打开慢」的主因。改为全局缓存同一个连接，只 open 一次。 */
 var _CDB_CONN=null,_CDB_OPENING=null;
+var _saveChain=Promise.resolve(true), _blobErr="";
 function cdb(){
   if(_CDB_CONN)return Promise.resolve(_CDB_CONN);
   if(_CDB_OPENING)return _CDB_OPENING;
@@ -1995,17 +1996,18 @@ function cdbGet(key){
 }
 /* 大内容专用：直接流式读分片、每片转小 Blob，最后合成一个大 Blob（不做整串拼接，内存峰值最低） */
 function cdbGetBlobUrl(key){
+  _blobErr="";
   return cdb().then(function(db){ return new Promise(function(res){
     try{
       var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),q=st.get(key);
       q.onsuccess=function(){
         var v=q.result;
-        if(v==null){res(null);return}
+        if(v==null){_blobErr="no-record";res(null);return}
         if(!hbIsMeta(v)){
-          try{ res(URL.createObjectURL(new Blob([v],{type:"text/html"}))) }catch(e){ res(null) }
+          try{ res(URL.createObjectURL(new Blob([v],{type:"text/html"}))) }catch(e){ _blobErr="blob";res(null) }
           return;
         }
-        var n=v[HB_PART_META],parts=new Array(n),fail=false;
+        var n=v[HB_PART_META],parts=new Array(n),fail=false,found=0;
         var prefix=key+HB_PART_SEP;
         var tx2=db.transaction(CDB_STORE,"readonly"),st2=tx2.objectStore(CDB_STORE);
         var cur=st2.openCursor(IDBKeyRange.bound(prefix,prefix+"\uffff"));
@@ -2014,22 +2016,23 @@ function cdbGetBlobUrl(key){
           if(c){
             var idx=parseInt(String(c.key).slice(prefix.length),10);
             if(idx>=0&&idx<n){
+              found++;
               try{ parts[idx]=new Blob([c.value==null?"":c.value],{type:"text/html"}) }catch(e){ fail=true }
             }
             c.continue();
           }
         };
         tx2.oncomplete=function(){
-          if(fail){res(null);return}
-          for(var j=0;j<n;j++) if(!parts[j]) parts[j]=new Blob([],{type:"text/html"});
-          try{ res(URL.createObjectURL(new Blob(parts,{type:"text/html"}))) }catch(e){ res(null) }
+          if(fail){_blobErr="blob";res(null);return}
+          if(found<n){_blobErr="parts "+found+"/"+n;res(null);return}
+          try{ res(URL.createObjectURL(new Blob(parts,{type:"text/html"}))) }catch(e){ _blobErr="blob";res(null) }
         };
-        tx2.onerror=function(){res(null)};
-        tx2.onabort=function(){res(null)};
+        tx2.onerror=function(){_blobErr="tx";res(null)};
+        tx2.onabort=function(){_blobErr="tx";res(null)};
       };
-      q.onerror=function(){res(null)};
-    }catch(e){res(null)}
-  })}).catch(function(){return null});
+      q.onerror=function(){_blobErr="tx";res(null)};
+    }catch(e){_blobErr="tx";res(null)}
+  })}).catch(function(){_blobErr="db";return null});
 }
 function cdbKeys(){
   return cdb().then(function(db){ return new Promise(function(res){
@@ -2134,7 +2137,7 @@ function save(){
       });
     }
   });
-  cdbPutAll(map).then(function(){
+  var p=cdbPutAll(map).then(function(){
     // 清理已删除工具的内容
     var keep={};DB.items.forEach(function(it){keep[it.id]=1;
       if((it.type==="progress"||it.type==="icon")&&it.cover)keep[it.id+"@cover"]=1;
@@ -2143,11 +2146,14 @@ function save(){
     return cdbKeys().then(function(allKeys){
       var dead=allKeys.filter(function(k){return !keep[k]});
       return cdbDel(dead);
-    });
+    }).then(function(){return true});
   }).catch(function(){
     if(okLS)toast("内容缓存失败，请导出单文件保存",2600);
     else toast("存储空间不足，保存失败——请导出单文件保存",3200);
+    return false;
   });
+  _saveChain=Promise.all([_saveChain.catch(function(){}),p.catch(function(){})]);
+  return p;
 }
 function hydrate(){
   /* 启动时只把缩略图要用的小内容（SVG 源码、自定义封面）填回；
@@ -3062,11 +3068,17 @@ function openItem(id){
     if(it._loading)return;
     it._loading=1;
     if((it.size||0)>HB_BLOB_OPEN){
-      /* 超大工具：直接读成 Blob URL，不走字符串拼接 / srcdoc，避免 iOS 内存崩溃 */
+      /* 超大工具：先等正在进行的保存写完（分片写入是异步的），再读成 Blob URL */
       toast("正在打开大文件，请稍候…",1600);
-      cdbGetBlobUrl(it.id).then(function(u){
+      _saveChain.catch(function(){}).then(function(){ return cdbGetBlobUrl(it.id) }).then(function(u){
         it._loading=0;
-        if(!u){it._missing=1;toast("这个工具的内容读不出来了，建议重新导入一次",2600);return}
+        if(!u){
+          it._missing=1;
+          var why=_blobErr==="no-record"?"本地还没有存进正文":(_blobErr.indexOf("parts")===0?"分片不完整（"+_blobErr.slice(6)+"）":"读取失败");
+          toast(why+"，请重新导入一次",3000);
+          render();
+          return;
+        }
         it._missing=0;frameBlobUrls[it.id]=u;openItem(id);
       });
       return;
@@ -4827,7 +4839,13 @@ function doImport(){
       return;
     }
     var exist=DB.items.find(function(x){return x.name===r.name&&x.size===r.size&&x.type===mode});
-    if(exist)return;
+    if(exist){
+      /* 同名同大小已存在：如果新导入的有正文、而旧记录没正文（之前缓存失败过），复用旧卡片把正文补写进去 */
+      if(mode==="embed"&&r.html&&!exist.html){
+        exist.html=r.html;exist._missing=0;n++;total+=r.size;
+      }
+      return;
+    }
     if(mode==="embed"){
       DB.items.push(normalize({
         id:uid(),name:r.name,desc:r.desc,type:"embed",html:r.html,size:r.size,
@@ -4843,9 +4861,17 @@ function doImport(){
     n++;
   });
   restorePendingFolders();
-  save();render();closeSheet();pending=[];
+  var sp=save();render();closeSheet();pending=[];
   if(!n){toast("都已存在，未重复添加");return}
-  toast("已导入 "+n+" 个工具"+(mode==="embed"?("，共 "+bytes(total)):""));
+  var _bigImported=(mode==="embed"&&total>HB_BLOB_OPEN);
+  if(_bigImported){
+    toast("正在保存大文件，请稍候…",2600);
+    sp.then(function(ok){
+      if(ok)toast("已导入 "+n+" 个工具，共 "+bytes(total),2600);
+    });
+  }else{
+    toast("已导入 "+n+" 个工具"+(mode==="embed"?("，共 "+bytes(total)):""));
+  }
   // 网页模式：数据存在站点空间里，无需导出；本地文件模式：尝试静默覆盖，失败才提醒导出
   if(!inFile){ return }
   try{
