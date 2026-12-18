@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1247a-->
+<!--hb:build-b1249a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1247a",VER_LABEL="5.6";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1249a",VER_LABEL="5.6";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -8621,8 +8621,8 @@ setTimeout(function(){
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
  {id:"5.6",title:"5.6版本更新通知",date:"12月19日",body:
-  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>大文件工具（100MB 以上）现在能真正用起来了：</b>超过 8MB 的 HTML 会改成<b>边读边写、分片保存</b>（每片 512KB），后台按片存进设备，不再整份塞进内存；之前「内容缓存失败」和分片变成 <b>0/N</b> 的问题都已修好。打开大工具时改用独立数据读取，第一次打开正常，<b>关掉再开也能正常打开</b>。之前没存成功、或卡片显示「缺内容 / 分片不完整」的大工具，<b>重新导入同一个文件一次</b>即可恢复，不用先删除旧卡片。</div></div>'+
-  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>导出备份不再闪退回主页：</b>以前导出会把所有工具正文（包括那个 123MB 的）整份拼成一条字符串，手机内存撑不住就会闪退重载。现在导出改为<b>流式生成</b>：大正文从分片里逐块读出，直接写进备份文件，不再整串过内存，带超大工具也能正常导出；导入大备份也同样是边读边写、不再闪退。<b>导出 / 恢复大备份时请留在页面等进度提示走完</b>，不要切走或锁屏。</div></div>'+
+  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>大文件工具导入：</b>超过 8MB 的 HTML 会改成<b>边读边写、分片保存</b>（每片 512KB），后台按片存进设备，不再整份塞进内存；之前「内容缓存失败」和分片变成 <b>0/N</b> 的问题都已修好。打开大工具时改用独立数据读取，第一次打开正常，<b>关掉再开也能正常打开</b>。之前没存成功、或卡片显示「缺内容 / 分片不完整」的大工具，<b>重新导入同一个文件一次</b>即可恢复，不用先删除旧卡片。</div></div>'+
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>导出备份不再闪退回主页：</b>以前导出会把所有工具正文整份拼成一条字符串，手机内存撑不住就会闪退重载。现在导出改为<b>流式生成</b>：大正文从分片里逐块读出，直接写进备份文件，不再整串过内存，带超大工具也能正常导出；导入大备份也同样是边读边写、不再闪退。<b>导出 / 恢复大备份时请留在页面等进度提示走完</b>，不要切走或锁屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/></svg><div><b>旧版本导出的 HTML 备份也能直接导入：</b>5.6 以前导出的备份把大工具正文整段内联在数据里，以前遇到上百 MB 会因为一次读进内存而失败；现在改为<b>流式解析</b>——只读工具的名称、备注、分组等小信息，大正文在导入时边解码边分片写回，<b>整份备份再大也能直接恢复</b>，不用重新导出旧备份。小备份（8MB 以下）本来就照常导入，这次没有改动。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><div><b>清理缓存网址：</b>如果某台设备仍卡在旧版本或页面异常，在<b>出问题的浏览器 / 主屏幕图标里</b>打开 <span class="kbd">https://jiulin-n.github.io/fix.html</span>（主屏幕图标没有地址栏，可以先把这条网址收藏成一条<b>网页链接</b>放进收纳盒，再在收纳盒里点开）执行清理。它会注销旧的离线缓存并回到最新版，<b>只清页面缓存，不会删除你保存的工具、文件夹和分组</b>。正常情况下不需要用它。</div></div>'},
  {id:"4.6",title:"4.6版本更新通知",date:"12月19日",body:
@@ -8687,7 +8687,7 @@ var NOTICES=[
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg><div><b>网页链接新打开方式：</b>网页现在会在收纳盒里直接打开（带返回按钮）。如果网页显示空白（该网站禁止内嵌），点顶栏 <b>↗</b> 换新窗口打开，并会提示「已记住：这个网站以后直接在新窗口打开」——之后这个网站都会自动直接跳转，不再白屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div><b>新增整理模式：</b>点文件夹行最前面的 <b>✏️ 小铅笔</b>进入整理。整理状态下：<b>点文件夹名字</b>可以直接重命名；<b>长按拖动</b>可以调整文件夹顺序，也可以拖动下方的工具卡片调整位置；点文件夹上的 <b>×</b> 删除文件夹（里面的工具不会被删）。平时不进整理模式，怎么点都不会误删。</div></div>'}
 ];
-var NOTICE_KEY="hb.notice.v18";
+var NOTICE_KEY="hb.notice.v20";
 function mailUnread(){
   try{ return localStorage.getItem(NOTICE_KEY)!=="read" }catch(e){ return true }
 }
