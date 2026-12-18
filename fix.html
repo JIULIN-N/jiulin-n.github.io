@@ -60,10 +60,13 @@
       }
     }catch(e){ say('· 跳过缓存清理（不影响打开）'); }
 
-    // 3) 顺手让浏览器 HTTP 缓存里的首页也更新成最新版（否则下次从主屏冷启动可能还拿旧的 10 分钟缓存）
+    // 3) 只读地看一眼服务器上的首页版本：千万不要用 cache:'reload' 去写浏览器缓存
+    //    （GitHub Pages 边缘缓存最多 10 分钟才刷新，那样会把旧版又写回缓存里）
     try{
-      await Promise.all([fetch('/index.html',{cache:'reload'}).catch(function(){}),fetch('/',{cache:'reload'}).catch(function(){})]);
-      say('✓ 已刷新首页缓存为最新版');
+      var rr=await fetch('/index.html?__hbchk='+Date.now(),{cache:'no-store'});
+      var tt=await rr.text();
+      var mv=tt.match(/VER_LABEL="([^"]+)"/);
+      say('· 服务器当前首页版本：'+(mv?mv[1]:'未知')+'（GitHub 边缘缓存最长约 10 分钟刷新）');
     }catch(e){}
 
     if(inFrame()){
@@ -72,14 +75,15 @@
       goA.style.display='inline-block';
       goA.onclick=function(ev){
         try{ ev.preventDefault(); }catch(e){}
-        var t=target(),moved=false;
-        /* 优先拿最顶层（真正的收纳盒本体）去 replace；被沙盒拦住时退回在当前框内 replace。
-           全程用 replace 不用 href/href 跳转：不往浏览历史里额外塞 fix 页，之后返回/崩溃恢复不会再回到清理页。 */
-        try{ if(window.top&&window.top!==window){ window.top.location.replace(t); moved=true; } }catch(e){}
-        if(!moved){ try{ location.replace(t); }catch(e){} }
+        var t=target();
+        /* 1) 同源且没被沙盒拦时，直接让最顶层跳转 */
+        try{ if(window.top&&window.top!==window){ window.top.location.replace(t); return false; } }catch(e){}
+        /* 2) 被沙盒拦住时，请外层收纳盒页面代为跳转（5.4 起会监听这个消息），不要在本框里再套一层 */
+        try{ if(window.parent&&window.parent!==window) window.parent.postMessage({hbNav:t},'*'); }catch(e){}
+        say('✓ 清理完成。若刚才没有自动跳转，请把收纳盒（主屏图标）上滑彻底关掉再重开');
         return false;
       };
-      say('✓ 清理完成。如果按钮点了没反应/找不到收纳盒，请把收纳盒（主屏图标）上滑彻底关掉再重开');
+      say('✓ 清理完成。点下面按钮打开最新版；若没反应，请把收纳盒（主屏图标）上滑彻底关掉再重开');
     }else{
       say('✓ 完成，正在打开最新版收纳盒……');
       goA.removeAttribute('href');

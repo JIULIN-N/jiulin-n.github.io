@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1242a-->
+<!--hb:build-b1243a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1242a",VER_LABEL="5.3";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1243a",VER_LABEL="5.4";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -7681,6 +7681,14 @@ window.addEventListener("message",function(e){
   var d=e.data;
   if(d&&d.hbExport===1&&d.id&&(d.fmt==="svg"||d.fmt==="txt"))doExportOne(d.id,d.fmt);
 });
+/* 内嵌打开的清理页（fix.html）清理完后请求“打开最新版”：由外层页面自己导航，
+   避免 sandbox iframe 不允许顶层跳转导致点了按钮只是在盒子里套一层 */
+window.addEventListener("message",function(e){
+  var d=e.data;
+  if(d&&typeof d.hbNav==="string"&&/^\/index\.html\?fresh=\d+$/.test(d.hbNav)){
+    try{ location.replace(d.hbNav); }catch(e){}
+  }
+});
 
 /* ============ 查看器 ============ */
 $("#btnBack").addEventListener("click",function(){
@@ -7818,7 +7826,12 @@ if(!inFile&&location.protocol.indexOf("http")===0){
   // 用带随机参数的网址取线上最新页面，避免被任何页面缓存挡住
   fetch(location.pathname+"?__hbchk="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){
     var m=t.match(/hb:build-([0-9A-Za-z]+)/);
-    if(m&&m[1]!==BUILD_ID){
+    /* 只在“线上确实比本页更新”时才自愈跳转。
+       GitHub Pages 边缘缓存有 10 分钟有效期，刚上传新版本时这个检查可能还拿到旧的 5.x；
+       以前用 !== 判断，会把已经是新版的页面反向“自愈”回旧版。 */
+    function _bd(x){var q=String(x||"").match(/(\d+)/);return q?parseInt(q[1],10):0}
+    var _newer=!!(m&&m[1]!==BUILD_ID&&_bd(m[1])>_bd(BUILD_ID));
+    if(_newer){
       // 线上已是新版、本地却是旧副本（被旧 SW / HTTP 缓存卡住）时自愈：
       // 每个线上构建号只自动跳一次，避免极端情况下死循环。
       var key="hb.selfheal."+m[1],done=0;
