@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1236a-->
+<!--hb:build-b1237a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1236a",VER_LABEL="4.7";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1237a",VER_LABEL="4.8";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -1993,7 +1993,7 @@ function cdbGet(key){
     }catch(e){res(null)}
   })}).catch(function(){return null});
 }
-/* 大内容专用：直接把主 key / 分片读成 Blob URL，不做整串拼接（省一半内存） */
+/* 大内容专用：直接流式读分片、每片转小 Blob，最后合成一个大 Blob（不做整串拼接，内存峰值最低） */
 function cdbGetBlobUrl(key){
   return cdb().then(function(db){ return new Promise(function(res){
     try{
@@ -2006,16 +2006,22 @@ function cdbGetBlobUrl(key){
           return;
         }
         var n=v[HB_PART_META],parts=new Array(n),fail=false;
+        var prefix=key+HB_PART_SEP;
         var tx2=db.transaction(CDB_STORE,"readonly"),st2=tx2.objectStore(CDB_STORE);
-        for(var i=0;i<n;i++){
-          (function(i){
-            var qq=st2.get(hbPartKey(key,i));
-            qq.onsuccess=function(){ parts[i]=qq.result==null?"":qq.result };
-            qq.onerror=function(){ fail=true };
-          })(i);
-        }
+        var cur=st2.openCursor(IDBKeyRange.bound(prefix,prefix+"\uffff"));
+        cur.onsuccess=function(){
+          var c=cur.result;
+          if(c){
+            var idx=parseInt(String(c.key).slice(prefix.length),10);
+            if(idx>=0&&idx<n){
+              try{ parts[idx]=new Blob([c.value==null?"":c.value],{type:"text/html"}) }catch(e){ fail=true }
+            }
+            c.continue();
+          }
+        };
         tx2.oncomplete=function(){
           if(fail){res(null);return}
+          for(var j=0;j<n;j++) if(!parts[j]) parts[j]=new Blob([],{type:"text/html"});
           try{ res(URL.createObjectURL(new Blob(parts,{type:"text/html"}))) }catch(e){ res(null) }
         };
         tx2.onerror=function(){res(null)};
@@ -3057,6 +3063,7 @@ function openItem(id){
     it._loading=1;
     if((it.size||0)>HB_BLOB_OPEN){
       /* 超大工具：直接读成 Blob URL，不走字符串拼接 / srcdoc，避免 iOS 内存崩溃 */
+      toast("正在打开大文件，请稍候…",1600);
       cdbGetBlobUrl(it.id).then(function(u){
         it._loading=0;
         if(!u){it._missing=1;toast("这个工具的内容读不出来了，建议重新导入一次",2600);return}
