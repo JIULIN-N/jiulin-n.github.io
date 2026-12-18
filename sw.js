@@ -29,6 +29,27 @@ function isHbShell(p) {
   return (p === scopePath || p === scopePath + 'index.html');
 }
 
+// 收纳盒后台更新：节流(6小时) + 延迟(3秒) + 超时(8秒) + 普通fetch(允许HTTP缓存/304)。
+// 目的：慢网下绝不在导航关键期发起强制全量下载，避免「一直在加载」。
+let _hbLastBg = 0;
+function hbScheduleUpdate(target, cache) {
+  const now = Date.now();
+  if (now - _hbLastBg < 6 * 60 * 60 * 1000) return;   // 6小时内已更新过就不再下载
+  _hbLastBg = now;
+  setTimeout(function () {
+    hbFetchTimeout(target, 8000).then(function (net) {
+      if (net && net.ok) { try { cache.put(target, net.clone()); } catch (err) {} }
+    }).catch(function () {});
+  }, 3000);
+}
+function hbFetchTimeout(req, ms) {
+  let ctl = null, tid = null;
+  try { ctl = new AbortController(); tid = setTimeout(function () { ctl.abort(); }, ms); } catch (err) {}
+  return fetch(req, ctl ? { signal: ctl.signal } : undefined)
+    .then(function (r) { if (tid) clearTimeout(tid); return r; })
+    .catch(function (e) { if (tid) clearTimeout(tid); return null; });
+}
+
 // install 阶段：先接管页面，字体按需加载（用户选中时 fetch）；不做全量预缓存，
 // 避免首屏一次性下载多个字体拖慢打开速度。汇文较大，activate 后再后台预缓存。
 self.addEventListener('install', e => { self.skipWaiting(); });
@@ -82,12 +103,14 @@ self.addEventListener('fetch', e => {
       e.respondWith((async () => {
         const cache = await caches.open(HB_CACHE);
         const hit = await cache.match(target);
-        const netP = fetch(target, { cache: 'reload' }).then(r => { if (r && r.ok) cache.put(target, r.clone()); return r; }).catch(() => null);
         if (hit) {
-          e.waitUntil(netP);            // 后台更新缓存，不阻塞本次秒开
-          return hit;                   // 有缓存：立即返回，秒开
+          // 有缓存：立即返回秒开。后台更新走节流+延迟+超时，绝不在导航期强制全量下载。
+          hbScheduleUpdate(target, cache);
+          return hit;
         }
-        const net = await netP;         // 首次无缓存：等网络
+        // 首次无缓存：普通 fetch（允许 HTTP 缓存/304，不强制 reload），带超时兜底。
+        const net = await hbFetchTimeout(target, 8000);
+        if (net && net.ok) { try { await cache.put(target, net.clone()); } catch (err) {} }
         return net || Response.error();
       })());
       return;
