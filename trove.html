@@ -2875,22 +2875,26 @@ document.getElementById('sampleBtn').onclick=function(){
 load();render();
 </script>
 <script>
-/* 主屏幕启动：后台检查版本，只有线上版本变化时才刷新一次，避免每次启动都白屏 */
+/* 后台检查版本：主屏幕启动、或页面从后台恢复时检查；版本变化才刷新一次，且允许多次连续更新 */
 (function(){
-  try{
-    var sa=window.navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);
-    if(!sa)return;
-    if(location.protocol!=='http:'&&location.protocol!=='https:')return;
-    if(new URL(location.href).searchParams.has('_r'))return;
-    var cur=document.querySelector('.brand h1 .ver');if(!cur)return;
-    fetch(location.href,{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){
-      var m=t.match(/<span class="ver">([^<]+)<\/span>/);
-      if(!m||m[1]===cur.textContent)return;
-      try{if(sessionStorage.getItem('trove_updated'))return;sessionStorage.setItem('trove_updated','1')}catch(e){}
-      var u=new URL(location.href);u.searchParams.set('_r',String(Date.now()));
-      location.replace(u.toString());
-    }).catch(function(){});
-  }catch(e){}
+  function inStandalone(){return window.navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)}
+  function check(){
+    try{
+      if(location.protocol!=='http:'&&location.protocol!=='https:')return;
+      if(new URL(location.href).searchParams.has('_r'))return;
+      var cur=document.querySelector('.brand h1 .ver');if(!cur)return;
+      fetch(location.href,{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){
+        var m=t.match(/<span class="ver">([^<]+)<\/span>/);
+        if(!m||m[1]===cur.textContent)return;
+        try{if(sessionStorage.getItem('trove_ver')===m[1])return;sessionStorage.setItem('trove_ver',m[1])}catch(e){}
+        var u=new URL(location.href);u.searchParams.set('_r',String(Date.now()));
+        location.replace(u.toString());
+      }).catch(function(){});
+    }catch(e){}
+  }
+  if(inStandalone())check();
+  // iOS 从主屏幕或后台切回时经常直接恢复冻结页面，不重新加载；此时也检查一次
+  window.addEventListener('pageshow',function(e){if(e.persisted)check()});
 })();
 </script>
 <script>
