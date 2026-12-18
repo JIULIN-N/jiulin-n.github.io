@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1229a-->
+<!--hb:build-b1231a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1364,8 +1364,8 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
   .statline{font-size:12px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-/* 启动画面内容延迟显现：文件小、打开快时，JS 在 0.3s 内已移除遮罩，图标文字根本来不及显示
-   → 只闪过一层和页面同色的背景，几乎无感；只有真的会白屏（打开慢）时，图标文字才渐显出来。 */
+/* 启动画面内容快速显现：图标文字在 80ms 后开始渐显，配合下方 JS 的「最短展示时长」，
+   确保无论如何都能看到启动画面（不再只闪过一层同色背景就消失）。 */
 @keyframes hbSplashIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){#hbSplash .splash-inner{opacity:1!important;animation:none!important}}
 </style>
@@ -1403,7 +1403,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 <div id="hbSplash" style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--bg,#eceffb);font-family:-apple-system,'PingFang SC',system-ui,sans-serif">
   <!-- 只有图标参与居中 → 图标中心正好落在屏幕正中；文字绝对定位贴在图标下方，不占用居中空间。
        splash-inner：默认透明、延迟 0.3s 渐显；打开快时被移除→看不到，打开慢时才显现 -->
-  <div class="splash-inner" style="position:relative;width:64px;height:64px;opacity:0;animation:hbSplashIn .28s ease-out .3s forwards">
+  <div class="splash-inner" style="position:relative;width:64px;height:64px;opacity:0;animation:hbSplashIn .3s ease-out .08s forwards">
     <div class="splash-logo" style="width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:34px;height:34px"><path d="M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
     </div>
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1229a",VER_LABEL="4.2";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1231a",VER_LABEL="4.3";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -7347,13 +7347,22 @@ window.addEventListener("scroll",function(){
    4.0 把移除代码写在最后，load()/render() 中途一报错就永远盖住整屏，看起来就是「卡死 / 闪退」。
    这里先把「1.2 秒后必定撤掉」注册好，再执行启动逻辑；正常情况首帧画完就撤，看不到遮罩。 */
 var __hbSplash=(function(){
-  var sp=document.getElementById("hbSplash"),done=false;
+  var sp=document.getElementById("hbSplash"),done=false,t0=Date.now();
+  /* 最短展示：让启动动画（80ms 延迟 + 300ms 渐显 ≈ 380ms）完整播完，
+     再加一点缓冲到 560ms，避免「只闪一层同色背景、动画没机会出现」。
+     首屏早就渲染完时，appReady() 会等到这个时长再移除；
+     若内容/网络更慢，则以内容就绪为准，绝不让遮罩提前露出白屏空窗。 */
+  var MIN_SHOW=560;
   function hide(){
     if(done)return; done=true; if(!sp)return;
     try{ sp.remove(); }catch(e){ try{ sp.style.display="none"; }catch(_){} }
   }
-  try{ setTimeout(hide,1200); }catch(e){}
-  return {hide:hide};
+  function appReady(){
+    var left=MIN_SHOW-(Date.now()-t0);
+    if(left>0) setTimeout(hide,left); else hide();
+  }
+  try{ setTimeout(hide,1800); }catch(e){}   /* 兜底：万一 appReady 没被调用也必定撤掉 */
+  return {hide:hide,appReady:appReady};
 })();
 try{
   load();
@@ -7362,8 +7371,9 @@ try{
   try{ console.error(e); }catch(_){}
   try{ showErrBar("启动出错：" + (e && e.message ? e.message : e)); }catch(_){}
 }finally{
-  try{ requestAnimationFrame(function(){ requestAnimationFrame(__hbSplash.hide); }); }
-  catch(e){ try{ __hbSplash.hide(); }catch(_){} }
+  /* 首屏已渲染 → 通知 splash：等最短展示时长到了再撤，保证动画完整可见 */
+  try{ requestAnimationFrame(function(){ requestAnimationFrame(__hbSplash.appReady); }); }
+  catch(e){ try{ __hbSplash.appReady(); }catch(_){} }
 }
 /* 先让首屏画出来，再读回工具内容：内容多时 hydrate 会在主线程跑好几秒，
    紧接着执行会把首屏渲染一起拖住，表现成「白屏卡住」 */
