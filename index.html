@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1244a-->
+<!--hb:build-b1247a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1244a",VER_LABEL="5.5";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1247a",VER_LABEL="5.6";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -2066,6 +2066,125 @@ function cdbPutBigFileNow(key,file,onProgress){
           if(dec)fr.readAsArrayBuffer(blob);
           else fr.readAsText(blob,"utf-8");
         }catch(e){fail("读取文件失败")}
+      }
+      step();
+    });
+  }).catch(function(e){ return {ok:false,err:hbErrText(e)} });
+}
+/* 旧格式备份里的大正文是 JSON 字符串（引号、换行、中文都被转义）。
+   这里边读边解码 JSON 转义，再按和 cdbPutBigFile 一样的分片方式原子写入。 */
+function cdbPutBigFromOldJson(key,file,start,end,onProgress){
+  var prev=_bigQueue[key]||Promise.resolve(true);
+  var p=prev.catch(function(){}).then(function(){ return cdbPutBigFromOldJsonNow(key,file,start,end,onProgress); });
+  var tail=p.catch(function(){});
+  _bigQueue[key]=tail;
+  tail.then(function(){ if(_bigQueue[key]===tail) delete _bigQueue[key]; });
+  return p;
+}
+function cdbPutBigFromOldJsonNow(key,file,start,end,onProgress){
+  return cdb().then(function(db){
+    return new Promise(function(res){
+      var gen=hbNewGen(),np=hbPartPrefix(key,gen);
+      var CHUNK=256*1024;
+      var buf="",batch=[],count=0,off=start,size=Math.max(0,end-start),ended=false,dec=null;
+      try{ if(typeof TextDecoder!=="undefined")dec=new TextDecoder("utf-8"); }catch(e){ dec=null }
+      var escPhase=0,hexLeft=0,hexStr="";
+      function flushBatch(){
+        if(!batch.length)return Promise.resolve(true);
+        var b=batch;batch=[];
+        return cdbWriteBatch(db,b);
+      }
+      function pushPiece(piece){
+        batch.push({k:hbPartKey(key,count++,gen),v:piece});
+        if(batch.length>=HB_PARTS_PER_TX)return flushBatch();
+        return Promise.resolve(true);
+      }
+      function feed(txt){
+        buf+=txt;
+        var chain=Promise.resolve(true);
+        while(buf.length>=HB_PART_SIZE){
+          var pc=buf.slice(0,HB_PART_SIZE);buf=buf.slice(HB_PART_SIZE);
+          chain=chain.then((function(x){return function(){return pushPiece(x)}})(pc));
+        }
+        return chain;
+      }
+      function fail(msg){
+        if(ended)return;ended=true;
+        cdbDelPrefix(db,np).then(function(){res({ok:false,err:msg})},function(){res({ok:false,err:msg})});
+      }
+      function processBytes(u8){
+        var out=[],i=0,len=u8.length;
+        function rawLatin(sub){var t="";for(var k=0;k<sub.length;k++)t+=String.fromCharCode(sub[k]);return t}
+        while(i<len){
+          if(escPhase===0){
+            var b=u8.indexOf(92,i);
+            if(b<0){
+              var sub=u8.subarray(i);
+              out.push(dec?dec.decode(sub,{stream:true}):rawLatin(sub));
+              i=len;break;
+            }
+            if(b>i){
+              var sub2=u8.subarray(i,b);
+              out.push(dec?dec.decode(sub2,{stream:true}):rawLatin(sub2));
+            }
+            i=b+1;escPhase=1;continue;
+          }
+          if(escPhase===1){
+            if(i>=len)break;
+            var e=u8[i++];
+            if(e===117){escPhase=2;hexLeft=4;hexStr="";}
+            else{
+              var ch="";
+              if(e===34)ch='"';else if(e===92)ch="\\";else if(e===47)ch="/";else if(e===98)ch="\b";else if(e===102)ch="\f";else if(e===110)ch="\n";else if(e===114)ch="\r";else if(e===116)ch="\t";
+              if(ch)out.push(ch);
+              escPhase=0;
+            }
+            continue;
+          }
+          if(escPhase===2){
+            while(hexLeft>0&&i<len){hexStr+=String.fromCharCode(u8[i++]);hexLeft--;}
+            if(hexLeft===0){
+              var code=parseInt(hexStr,16);
+              if(!isNaN(code))out.push(String.fromCharCode(code));
+              escPhase=0;
+            }
+            continue;
+          }
+        }
+        return out.join("");
+      }
+      function complete(){
+        if(ended)return;
+        if(escPhase!==0){fail("备份数据不完整");return}
+        var tail="";
+        if(dec){try{tail=dec.decode()}catch(e){}}
+        feed(tail).then(function(){
+          var c2=Promise.resolve(true);
+          if(buf.length){var last=buf;buf="";c2=c2.then(function(){return pushPiece(last)})}
+          return c2;
+        }).then(function(){return flushBatch()}).then(function(){
+          if(ended)return;
+          if(!count){ended=true;res({ok:true,parts:0});return}
+          var meta={};meta[HB_PART_META]=count;meta[HB_PART_GEN]=gen;
+          return cdbWriteBatch(db,[{k:key,v:meta}]).then(function(){
+            ended=true;res({ok:true,parts:count});
+            cdbDelParts(db,key,np);
+          },function(e){fail(hbErrText(e))});
+        },function(e){fail(hbErrText(e))});
+      }
+      function step(){
+        if(ended)return;
+        if(off>=end){complete();return}
+        var s=off,e=Math.min(off+CHUNK,end);off=e;
+        hbFileReadBuf(file,s,e).then(function(ab){
+          if(ended)return;
+          var txt;
+          try{txt=processBytes(new Uint8Array(ab))}catch(err){fail("解码失败");return}
+          feed(txt).then(function(){
+            if(onProgress){try{onProgress(Math.min(99,Math.round((off-start)/size*100)))}catch(err){}}
+            step();
+          },function(err){fail(hbErrText(err))});
+        },function(){fail("读取文件失败")});
       }
       step();
     });
@@ -3199,9 +3318,24 @@ function isOwnSite(u){
     return !!location.hostname && a.hostname===location.hostname;
   }catch(e){ return false }
 }
+function hbDomBigBlobUrl(key){
+  try{
+    var els=document.querySelectorAll('script[data-hb-big="1"]'),arr=[];
+    for(var i=0;i<els.length;i++){
+      if(els[i].getAttribute("data-hb-key")===key)arr.push(els[i].textContent||"");
+    }
+    if(!arr.length)return null;
+    return URL.createObjectURL(new Blob(arr,{type:"text/html"}));
+  }catch(e){return null}
+}
 function openItem(id){
   var it=DB.items.find(function(x){return x.id===id});
   if(!it){toast("找不到这个工具");return}
+  /* 直接打开导出的备份文件时，大工具正文在文档末尾的文本块里，按需拼成 Blob URL */
+  if(it.type==="embed"&&!it.html&&!frameBlobUrls[it.id]&&it.__hbBig){
+    var _ub0=hbDomBigBlobUrl(it.id);
+    if(_ub0){frameBlobUrls[it.id]=_ub0;it._missing=0}
+  }
   /* 正文按需读取：先取回这一条的内容，再进查看器 */
   if(it.type==="embed"&&!it.html&&!frameBlobUrls[it.id]){
     if(it._loading)return;
@@ -4813,11 +4947,14 @@ function readFiles(files){
           var head=String(fh.result||"");
           var headIsShelf=head.indexOf('id="seed-data"')>=0||head.indexOf("__hbver")>=0;
           if(headIsShelf){
-            /* 备份文件要整体 JSON.parse，只能完整读取（数据都在文件里） */
-            var rb=new FileReader();
-            rb.onload=function(){parseText(String(rb.result||""))};
-            rb.onerror=function(){res({file:f,html:"",name:f.name,desc:"",size:f.size,err:true})};
-            rb.readAsText(f,"utf-8");
+            /* 大备份：只读元数据段 + 扫描大正文块范围，不把整份文件读成字符串。
+               旧版本导出的超大备份没有分块结构，会返回提示而不是把手机撑崩。 */
+            hbReadBigBackup(f).then(function(br){
+              if(br&&br.ok){res({file:f,boxList:br.boxList,folderList:br.folderList});}
+              else{res({file:f,html:"",name:f.name,desc:"",size:f.size,shelfEmpty:true,legacy:true,reason:(br&&br.reason)||"读取备份失败"});}
+            },function(){
+              res({file:f,html:"",name:f.name,desc:"",size:f.size,shelfEmpty:true,legacy:true,reason:"读取备份失败"});
+            });
             return;
           }
           var fn=f.name.replace(/\.html?$/i,"")||"";
@@ -4864,6 +5001,7 @@ function readFiles(files){
 /* 备份导入方式选择：拆分（合并进来）或 盒中盒（打包成一个条目） */
 function showBackupChoice(){
   var n=pending.filter(function(r){return r.boxItem}).length;
+  var hasBigBackup=pending.some(function(r){return r.hasBig||(r.bigBlocks&&Object.keys(r.bigBlocks).length>0)});
   /* 备份里带文件夹定义时，才给出「文件夹变盒中盒内分组」的可勾选项 */
   var folderDefs=(pendingFolders||[]).filter(function(fo){return fo&&fo.id}).length;
   var folderOpt=folderDefs?(
@@ -4876,13 +5014,15 @@ function showBackupChoice(){
     '<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">'+
     '<button class="btn-ghost" style="height:48px;justify-content:center" data-act="imp-split"><b>拆分导入</b>（推荐）</button>'+
     '<div class="hint" style="margin-top:-4px">把里面的工具逐个合并进当前收纳盒，和以前的导入方式一样。</div>'+
-    '<button class="btn-ghost" style="height:48px;justify-content:center" data-act="imp-bundle">导入为盒中盒</button>'+
-    '<div class="hint" style="margin-top:-4px">整包变成一个「盒中盒」条目，里面的内容独立保存、打开不影响外面的收纳盒；包可以随时重命名、移动、删除，类似一个子文件夹。</div>'+
+    (hasBigBackup?"":'<button class="btn-ghost" style="height:48px;justify-content:center" data-act="imp-bundle">导入为盒中盒</button>'+
+    '<div class="hint" style="margin-top:-4px">整包变成一个「盒中盒」条目，里面的内容独立保存、打开不影响外面的收纳盒；包可以随时重命名、移动、删除，类似一个子文件夹。</div>')+
+    (hasBigBackup?'<div class="hint" style="margin-top:-4px">这份备份含有超大工具，请用「拆分导入」，导入时会边读边写入，不会撑爆内存。</div>':'')+
     folderOpt+
     '</div>',
     '<button class="btn-ghost" data-act="sheet-cancel">取消</button>');
 }
 function doBundleImport(){
+  if(pending.some(function(r){return r.hasBig||(r.bigBlocks&&Object.keys(r.bigBlocks).length>0)})){toast("含超大工具的备份请用「拆分导入」",2600);return}
   var groups={};
   var mineFlag=importToMine();
   /* 勾选「文件夹变分组」时，建立 文件夹id -> 文件夹名 映射 */
@@ -5005,10 +5145,58 @@ function doImport(){
     if(r.boxItem){
       var b=r.boxItem;
       var exist2=DB.items.find(function(x){return x.name===b.name&&(x.size||0)===(b.size||0)&&x.type===b.type});
-      if(exist2)return;
-      var copy=Object.assign({},b);delete copy._url;
+      var topRanges=(b.__hbBig&&r.bigBlocks)?(r.bigBlocks[b.id]||null):null;
+      /* 旧格式备份（5.6 以前）：大正文在 seed-data 的 JSON 字符串里，标记了字节范围 */
+      var topOld=(b.type==="embed")?hbOldMarker(b.html):hbOldMarker(b.svg);
+      var hasTopBig=!!(topOld||(topRanges&&topRanges.length));
+      if(exist2){
+        /* 同名同大小已存在：如果这次备份里带大正文，复用旧卡片把正文重写一遍 */
+        if(!(hasTopBig&&b.type==="embed"))return;
+        exist2.html="";exist2._missing=0;
+        if(!streamJobs.some(function(j){return j.id===exist2.id}))
+          streamJobs.push({id:exist2.id,file:r.file,ranges:topRanges,old:topOld,name:b.name});
+        n++;total+=b.size||0;
+        return;
+      }
+      var copy=Object.assign({},b);delete copy._url;delete copy.__hbBig;
+      if(topOld){ if(b.type==="embed")copy.html=""; else copy.svg=""; }
+      if(!copy.id)copy.id=uid();
       if(mineFlag)copy.mine=true;
-      DB.items.push(normalize(copy));
+      var innerJobs=[];
+      if(copy.type==="bundle"&&Array.isArray(copy.items)){
+        copy.items.forEach(function(x){
+          if(!x)return;
+          var ck=innerKey(copy.id,x.id);
+          if(x.__hbBig){
+            var rgs=r.bigBlocks&&r.bigBlocks[ck];
+            if(rgs&&rgs.length)innerJobs.push({id:ck,ranges:rgs});
+            x.html="";delete x.__hbBig;
+          }else{
+            var xo=hbOldMarker(x.html)||hbOldMarker(x.svg);
+            if(xo){
+              innerJobs.push({id:ck,old:xo});
+              if(hbOldMarker(x.html))x.html="";else x.svg="";
+            }
+          }
+        });
+      }
+      var stored=normalize(copy);
+      DB.items.push(stored);
+      if(b.__hbBig||topOld){
+        if(b.type==="embed"){
+          if(hasTopBig&&!streamJobs.some(function(j){return j.id===stored.id}))
+            streamJobs.push({id:stored.id,file:r.file,ranges:topRanges,old:topOld,name:b.name});
+        }else if(b.type==="progress"||b.type==="icon"){
+          var rr=r.bigBlocks&&r.bigBlocks[b.id];
+          if((topOld||(rr&&rr.length))&&!streamJobs.some(function(j){return j.id===stored.id}))
+            streamJobs.push({id:stored.id,file:r.file,ranges:rr,old:topOld,name:b.name});
+          stored.svg="";
+        }
+      }
+      innerJobs.forEach(function(j){
+        if(!streamJobs.some(function(q){return q.id===j.id}))
+          streamJobs.push({id:j.id,file:r.file,ranges:j.ranges,old:j.old,name:b.name});
+      });
       n++;total+=b.size||0;
       return;
     }
@@ -5062,7 +5250,12 @@ function doImport(){
     var jobChain=Promise.resolve(true);
     streamJobs.forEach(function(job){
       jobChain=jobChain.then(function(){
-        return cdbPutBigFile(job.id,job.file,function(pct){ bigProgToast("正在保存大文件 "+pct+"%…") });
+        if(job.old){
+          /* 旧格式备份：正文是 JSON 转义过的字符串，边读边解码写入分片 */
+          return cdbPutBigFromOldJson(job.id,job.file,job.old.start,job.old.end,function(pct){ bigProgToast("正在保存大文件 "+pct+"%…") });
+        }
+        var src=job.ranges?hbBackupSource(job.file,job.ranges):job.file;
+        return cdbPutBigFile(job.id,src,function(pct){ bigProgToast("正在保存大文件 "+pct+"%…") });
       }).then(function(rs){
         if(rs&&rs.ok){ /* ok */ }
         else{ streamFail=streamFail||{name:job.name,err:(rs&&rs.err)||"写入失败"}; }
@@ -5091,42 +5284,32 @@ function doImport(){
   // 网页模式：数据存在站点空间里，无需导出；本地文件模式：尝试静默覆盖，失败才提醒导出
   if(!inFile){ return }
   try{
-    ensureAllContent().then(function(){
-    var fresh=buildSelfContained();
-    if(fresh)tryAutoOverwrite(fresh).then(function(ok){
-      if(ok)return;
-      setTimeout(function(){
-        openSheet("已导入到当前页面",
-          '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg><div>为了以后只打开一个文件就能用，建议现在导出一次<strong>自包含 HTML</strong>。浏览器本地缓存容量有限，大文件不导出的话刷新后可能丢失。</div></div>'+
-          '<p class="hint">导出后你会得到一个包含全部工具的新 HTML 文件，覆盖原来那个收纳盒即可。</p>',
-          '<button class="btn-ghost" data-act="sheet-cancel">稍后</button>'+
-          '<button class="btn-primary" style="width:auto;padding:0 16px" data-act="export">立即导出单文件</button>');
-      },420);
-    });
-    });
+    /* 流式生成备份，不把大工具整份读进内存 */
+    buildSelfContainedBlob(DB.items).then(function(fresh){
+      if(!fresh)return;
+      return tryAutoOverwrite(fresh).then(function(ok){
+        if(ok)return;
+        setTimeout(function(){
+          openSheet("已导入到当前页面",
+            '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg><div>为了以后只打开一个文件就能用，建议现在导出一次<strong>自包含 HTML</strong>。浏览器本地缓存容量有限，大文件不导出的话刷新后可能丢失。</div></div>'+
+            '<p class="hint">导出后你会得到一个包含全部工具的新 HTML 文件，覆盖原来那个收纳盒即可。</p>',
+            '<button class="btn-ghost" data-act="sheet-cancel">稍后</button>'+
+            '<button class="btn-primary" style="width:auto;padding:0 16px" data-act="export">立即导出单文件</button>');
+        },420);
+      });
+    }).catch(function(){});
   }catch(e){}
 }
 
 /* ---------------------- 导出单文件 ---------------------- */
-function buildSelfContained(items){
-  var src=(Array.isArray(items)?items:DB.items).map(function(it){
-    var o=Object.assign({},it);
-    delete o._url;delete o.lastOpen;
-    if(o.type!=="embed"&&o.type!=="bundle")delete o.html;
-    return o;
-  });
-  var seed={items:src,settings:{theme:DB.settings.theme||"auto",customTheme:DB.settings.customTheme||[],folders:DB.settings.folders||[],removedSeed:DB.settings.removedSeed||[]}};
-  /* 体积优化：只转义会提前闭合 seed-data 脚本标签的 </script（写成 JSON 合法的 <\/script，
-     JSON.parse 后原样还原），其余 < 不再逐个变成 6 字符的 \u003c。
-     进度条 SVG 里 < 极多，实测这一项能让 50MB 级导出缩小约 17%，内容零损失。 */
-  var json=JSON.stringify(seed).replace(/<\/script/gi,"<\\/script");
+function hbExportRootHtml(seedText){
   /* 用 DOM 克隆清理导出内容：不再用正则裁剪字符串（旧的区间正则在页面结构变化时会误伤脚本/数据段） */
   var root=document.documentElement.cloneNode(true);
   try{
     var q=function(s){return root.querySelector(s)};
     var se=q("#seed-data");
-    if(!se){ toast("模板损坏，无法导出"); return null }
-    se.textContent=json; /* 注入当前数据 */
+    if(!se){ return null }
+    se.textContent=seedText; /* 注入当前数据 */
     var st=q("#sheetTitle");if(st)st.textContent="";
     var sb=q("#sheetBody");if(sb)sb.innerHTML="";
     var sf=q("#sheetFoot");if(sf)sf.innerHTML="";
@@ -5155,6 +5338,509 @@ function buildSelfContained(items){
   }catch(e){}
   return "<!DOCTYPE html>\n"+root.outerHTML;
 }
+function buildSelfContained(items){
+  var src=(Array.isArray(items)?items:DB.items).map(function(it){
+    var o=Object.assign({},it);
+    delete o._url;delete o.lastOpen;
+    if(o.type!=="embed"&&o.type!=="bundle")delete o.html;
+    return o;
+  });
+  var seed={items:src,settings:{theme:DB.settings.theme||"auto",customTheme:DB.settings.customTheme||[],folders:DB.settings.folders||[],removedSeed:DB.settings.removedSeed||[]}};
+  /* 体积优化：只转义会提前闭合 seed-data 脚本标签的 </script（写成 JSON 合法的 <\\/script，
+     JSON.parse 后原样还原），其余 < 不再逐个变成 6 字符的 \\u003c。 */
+  var json=JSON.stringify(seed).replace(/<\/script/gi,"<\\/script");
+  var out=hbExportRootHtml(json);
+  if(!out){ toast("模板损坏，无法导出"); return null }
+  return out;
+}
+/* ---------- 大文件备份：流式生成 / 流式恢复 ----------
+   导出时不再把上百 MB 的正文拼成整串塞进 JSON / outerHTML（内存峰值会撑崩 WebView）。
+   超过 1MB 的正文单独放进文档末尾的文本脚本块，分块从 IndexedDB 读出后直接拼进 Blob；
+   遇到可能闭合脚本标签的内容就拆成相邻块，读出时按顺序拼回，字节内容完全不变。 */
+var HB_BIG_OPEN_A='<script type="text/plain" data-hb-',HB_BIG_OPEN_B='big="1" data-hb-key="';
+var HB_BIG_OPEN=HB_BIG_OPEN_A+HB_BIG_OPEN_B;
+var HB_SCRIPT_CLOSE='<\/script>';
+function hbBlobSink(){
+  var parts=[],buf=[],len=0;
+  function flush(){if(buf.length){parts.push(new Blob([buf.join("")],{type:"text/html"}));buf=[];len=0}}
+  return {
+    str:function(x){if(!x)return;var s=String(x);buf.push(s);len+=s.length;if(len>=1048576)flush()},
+    done:function(){flush();return new Blob(parts,{type:"text/html"})}
+  };
+}
+function hbSafeScriptJson(txt){return String(txt).replace(/<\/script/gi,"<\\/script")}
+function hbJsonEsc(str){return JSON.stringify(String(str)).slice(1,-1).replace(/<\/script/gi,"<\\/script")}
+function hbCdbRaw(key){
+  return cdb().then(function(db){return new Promise(function(res){
+    try{
+      var tx=db.transaction(CDB_STORE,"readonly"),q=tx.objectStore(CDB_STORE).get(key);
+      q.onsuccess=function(){
+        var v=q.result;
+        if(v==null){res({kind:"none"});return}
+        if(hbIsMeta(v)){res({kind:"meta",n:v[HB_PART_META],gen:v[HB_PART_GEN]||null});return}
+        res({kind:"string",str:String(v)});
+      };
+      q.onerror=function(){res({kind:"none"})};
+    }catch(e){res({kind:"none"})}
+  })}).catch(function(){return {kind:"none"}});
+}
+/* 按顺序把一条内容的字符块交给 onChunk，全程不拼成一整串 */
+function hbWalkContent(info,key,onChunk){
+  if(!info||info.kind==="none")return Promise.resolve(true);
+  if(info.kind==="string"){
+    var s=String(info.str||"");
+    return new Promise(function(res){
+      if(!s.length){res(true);return}
+      var off=0;
+      (function step(){
+        var end=Math.min(off+262144,s.length);
+        try{onChunk(s.slice(off,end))}catch(e){res(false);return}
+        off=end;
+        if(off<s.length)setTimeout(step,0);else res(true);
+      })();
+    });
+  }
+  if(info.kind==="meta"){
+    return cdb().then(function(db){return new Promise(function(res){
+      var n=info.n||0,gen=info.gen||null,i=0,PER=8,bad=false;
+      if(!n){res(true);return}
+      function batch(){
+        if(bad){res(false);return}
+        if(i>=n){res(true);return}
+        var start=i,end=Math.min(n,i+PER);i=end;
+        try{
+          var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE);
+          for(var j=start;j<end;j++)(function(j){
+            var q=st.get(hbPartKey(key,j,gen));
+            q.onsuccess=function(){
+              if(bad)return;
+              try{onChunk(q.result==null?"":String(q.result))}catch(e){bad=true}
+            };
+            q.onerror=function(){bad=true};
+          })(j);
+          tx.oncomplete=function(){if(bad)res(false);else setTimeout(batch,0)};
+          tx.onerror=function(){res(false)};tx.onabort=function(){res(false)};
+        }catch(e){res(false)}
+      }
+      batch();
+    })}).catch(function(){return false});
+  }
+  return Promise.resolve(false);
+}
+/* 把一条大正文写成文本脚本块；内容里出现闭合标签序列时在 '<' 之后断开，下一块从 '/script' 继续，
+   这样任何一块内都不包含可闭合脚本的序列，拼回时字节不变 */
+function hbWriteBigBlock(sink,key,info){
+  var open=HB_BIG_OPEN+key+'">';
+  sink.str(open);
+  var pending="",re=/<\/script/gi;
+  function process(txt){
+    pending+=txt;
+    while(true){
+      re.lastIndex=0;
+      var m=re.exec(pending);
+      if(!m)break;
+      var cut=m.index+1;
+      sink.str(pending.slice(0,cut));
+      pending=pending.slice(cut);
+      sink.str(HB_SCRIPT_CLOSE+"\n"+open);
+    }
+    if(pending.length>7){
+      var keep=7;
+      sink.str(pending.slice(0,pending.length-keep));
+      pending=pending.slice(pending.length-keep);
+    }
+  }
+  return hbWalkContent(info,key,process).then(function(ok){
+    if(pending)sink.str(pending);
+    sink.str(HB_SCRIPT_CLOSE+"\n");
+    return ok;
+  });
+}
+/* 把一个条目写成 seed JSON 片段；大正文只留标记 __hbBig:1 和空正文，正文排进 blocks 等模板之后输出 */
+function hbWriteSeedItem(it,key,sink,blocks,isInner){
+  var field=it.type==="embed"?"html":((it.type==="progress"||it.type==="icon")?"svg":null);
+  function getInfo(){
+    if(!field)return Promise.resolve({big:false,small:""});
+    var mem=it[field];
+    if(typeof mem==="string"&&mem.length){
+      if(mem.length>HB_PART_LIMIT)return Promise.resolve({big:true,info:{kind:"string",str:mem}});
+      return Promise.resolve({big:false,small:mem});
+    }
+    return hbCdbRaw(key).then(function(raw){
+      if(raw.kind==="meta")return {big:true,info:raw};
+      if(raw.kind==="string"){
+        if(raw.str.length>HB_PART_LIMIT)return {big:true,info:raw};
+        return {big:false,small:raw.str};
+      }
+      return {big:false,small:""};
+    });
+  }
+  return getInfo().then(function(c){
+    var o=Object.assign({},it);
+    delete o._url;delete o.lastOpen;delete o.__hbBig;
+    if(field)delete o[field];
+    if(field!=="html")delete o.html;
+    if(field!=="svg")delete o.svg;
+    if(it.type==="bundle")delete o.items;
+    if(c.big)o.__hbBig=1;
+    var base=hbSafeScriptJson(JSON.stringify(o));
+    sink.str(base.slice(0,-1));
+    if(field){
+      if(c.big){sink.str(',"'+field+'":""');blocks.push({key:key,info:c.info});}
+      else sink.str(',"'+field+'":"'+hbJsonEsc(c.small)+'"');
+    }
+    if(it.type==="bundle"&&!isInner&&Array.isArray(it.items)){
+      sink.str(',"items":[');
+      var chain=Promise.resolve(true),idx=0;
+      it.items.forEach(function(x){
+        if(!x)return;
+        chain=chain.then(function(){
+          if(idx++)sink.str(',');
+          return hbWriteSeedItem(x,innerKey(it.id,x.id),sink,blocks,true);
+        });
+      });
+      return chain.then(function(){sink.str(']');sink.str('}');});
+    }
+    sink.str('}');
+    return true;
+  });
+}
+/* 流式生成完整备份 Blob：内存里只保留 1~2MB 片段，不会再因为 123MB 工具闪退 */
+function buildSelfContainedBlob(items,onProgress){
+  var src=Array.isArray(items)?items:DB.items;
+  var tok="__HB_SEED_"+Date.now()+"_"+Math.floor(Math.random()*1e6)+"__";
+  var tpl=hbExportRootHtml(tok);
+  if(!tpl)return Promise.reject(new Error("模板损坏"));
+  var cut=tpl.indexOf(tok);
+  if(cut<0)return Promise.reject(new Error("模板损坏"));
+  var before=tpl.slice(0,cut),after=tpl.slice(cut+tok.length);
+  var sink=hbBlobSink(),blocks=[];
+  sink.str(before);
+  sink.str('{"items":[');
+  var chain=Promise.resolve(true),num=0;
+  src.forEach(function(it){
+    if(!it)return;
+    chain=chain.then(function(){
+      if(num++)sink.str(',');
+      return hbWriteSeedItem(it,it.id,sink,blocks,false);
+    });
+  });
+  return chain.then(function(){
+    var settings={theme:DB.settings.theme||"auto",customTheme:DB.settings.customTheme||[],folders:DB.settings.folders||[],removedSeed:DB.settings.removedSeed||[]};
+    sink.str('],"settings":'+hbSafeScriptJson(JSON.stringify(settings))+'}');
+    sink.str(after);
+    var c2=Promise.resolve(true);
+    blocks.forEach(function(b,i){
+      c2=c2.then(function(){
+        if(onProgress){try{onProgress(i,blocks.length)}catch(e){}}
+        return hbWriteBigBlock(sink,b.key,b.info);
+      });
+    });
+    return c2;
+  }).then(function(){return sink.done()});
+}
+function hbFileReadBuf(file,start,end){
+  return new Promise(function(res,rej){
+    try{
+      var fr=new FileReader();
+      fr.onload=function(){res(fr.result)};
+      fr.onerror=function(){rej(fr.error||new Error("read error"))};
+      fr.readAsArrayBuffer(file.slice(start,end));
+    }catch(e){rej(e)}
+  });
+}
+/* ---------- 备份元数据读取（支持旧格式超大内联 JSON） ----------
+   5.6 之前的备份把所有工具正文内联在 seed-data 的 JSON 字符串里，正文可达上百 MB。
+   这里按字节流式解析：普通字段照常读成对象，html / svg 字符串超过 1MB 时只记下
+   它在文件里的字节范围（__hbOldBig），导入时再边解码边写分片，整段 JSON 不进内存。 */
+function hbOldMarker(v){ return (v&&typeof v==="object"&&v.__hbOldBig)?v:null; }
+function hbReadSeedMeta(f){
+  return new Promise(function(resolve){
+    var done=false;
+    function fail(reason){ if(done)return; done=true; resolve({ok:false,reason:reason}); }
+    var probeOff=0,probeText="",PROBE=524288;
+    function findTag(){
+      if(done)return;
+      if(probeOff>=f.size){fail("找不到备份数据段");return}
+      var s=probeOff,e=Math.min(probeOff+PROBE,f.size);probeOff=e;
+      hbFileReadBuf(f,s,e).then(function(buf){
+        if(done)return;
+        var u8=new Uint8Array(buf),txt="";
+        try{ txt=new TextDecoder("latin1").decode(u8); }
+        catch(err){ for(var i=0;i<u8.length;i++)txt+=String.fromCharCode(u8[i]); }
+        probeText+=txt;
+        var m=/<script[^>]*\bid=["']?seed-data["']?[^>]*>/i.exec(probeText);
+        if(m){ parseFrom(m.index+m[0].length); return; }
+        if(probeText.length>4*1024*1024){fail("找不到备份数据段");return}
+        findTag();
+      },function(){fail("读取备份失败")});
+    }
+    function parseFrom(startAbs){
+      var stack=[],root,expect="value",doneParse=false,hasOldBig=false;
+      var str=null,lit=null;
+      var readPos=startAbs,CH=1024*1024;
+      var u=null,p=0,b0=0;
+      function failParse(){ if(doneParse)return; doneParse=true; fail("备份数据解析失败"); }
+      function finalizeValue(val){
+        if(!stack.length){ root=val; expect="done"; return; }
+        var fr=stack[stack.length-1];
+        if(fr.t==="o"){ fr.v[fr.key]=val; fr.key=null; expect="objComma"; }
+        else { fr.v.push(val); expect="arrComma"; }
+      }
+      function closeFrame(){
+        var fr=stack.pop();
+        finalizeValue(fr.v);
+      }
+      function startStr(isKey){
+        var km=(!isKey&&stack.length&&stack[stack.length-1].t==="o")?stack[stack.length-1].key:null;
+        var dc=null;
+        try{ dc=new TextDecoder("utf-8"); }catch(err){}
+        str={isKey:isKey,keyName:km,startAbs:b0+p+1,len:0,text:"",dec:dc,spill:false,esc:0,hexLeft:0,hexStr:""};
+      }
+      function consumeRun(a,b){
+        var n=b-a; if(n<=0)return;
+        if(!str.spill&&!str.isKey&&(str.keyName==="html"||str.keyName==="svg")&&str.len+n>HB_PART_LIMIT){
+          str.spill=true;str.text="";str.dec=null;hasOldBig=true;
+        }
+        if(!str.spill){
+          var part=u.subarray(a,b);
+          if(str.dec)str.text+=str.dec.decode(part,{stream:true});
+          else{for(var i=a;i<b;i++)str.text+=String.fromCharCode(u[i]);}
+        }
+        str.len+=n;
+      }
+      function finishStr(endAbs){
+        var st=str; str=null;
+        if(st.spill){
+          if(st.isKey){failParse();return}
+          finalizeValue({__hbOldBig:1,start:st.startAbs,end:endAbs});
+          return;
+        }
+        if(st.dec){try{st.text+=st.dec.decode()}catch(err){}}
+        var val=st.text;
+        if(st.isKey){
+          var top=stack[stack.length-1];
+          if(!top||top.t!=="o"){failParse();return}
+          top.key=val; expect="objColon";
+        } else finalizeValue(val);
+      }
+      function processChunk(u8,chunkBase){
+        u=u8;b0=chunkBase;var len=u.length;p=0;
+        while(p<len&&!done&&!doneParse&&expect!=="done"){
+          if(str){
+            if(str.esc===1){
+              if(p>=len)break;
+              var eb=u[p++];str.len++;
+              if(eb===117){str.esc=2;str.hexLeft=4;str.hexStr="";}
+              else{
+                if(!str.spill){
+                  var ch="";
+                  if(eb===34)ch='"';else if(eb===92)ch="\\";else if(eb===47)ch="/";else if(eb===98)ch="\b";else if(eb===102)ch="\f";else if(eb===110)ch="\n";else if(eb===114)ch="\r";else if(eb===116)ch="\t";
+                  if(ch)str.text+=ch;
+                }
+                str.esc=0;
+              }
+              continue;
+            }
+            if(str.esc===2){
+              while(str.hexLeft>0&&p<len){
+                if(!str.spill)str.hexStr+=String.fromCharCode(u[p]);
+                p++;str.len++;str.hexLeft--;
+              }
+              if(str.hexLeft===0){
+                if(!str.spill){
+                  var code=parseInt(str.hexStr,16);
+                  if(!isNaN(code))str.text+=String.fromCharCode(code);
+                }
+                str.esc=0;
+              }
+              if(p>=len)break;
+              continue;
+            }
+            var q=u.indexOf(34,p),bs=u.indexOf(92,p),ni;
+            if(q<0&&bs<0)ni=-1;else if(q<0)ni=bs;else if(bs<0)ni=q;else ni=Math.min(q,bs);
+            if(ni<0){ consumeRun(p,len); p=len; break; }
+            if(ni>p){ consumeRun(p,ni); p=ni; }
+            if(u[p]===34){
+              var endAbs=b0+p;p++;
+              finishStr(endAbs);
+              if(doneParse)return;
+              continue;
+            }
+            /* 反斜杠：只记转义状态，转义字符由上面的处理按 JSON 规则还原 */
+            p++;str.len++;str.esc=1;
+            continue;
+          }
+          if(lit!==null){
+            var j=p;
+            while(j<len){var cc=u[j];if(cc===32||cc===10||cc===13||cc===9||cc===44||cc===93||cc===125)break;j++;}
+            var piece="";
+            for(var k2=p;k2<j;k2++)piece+=String.fromCharCode(u[k2]);
+            lit+=piece;p=j;
+            if(p<len){
+              var tok=lit;lit=null;
+              var vv;
+              if(tok==="true")vv=true;else if(tok==="false")vv=false;else if(tok==="null")vv=null;
+              else{vv=Number(tok);if(isNaN(vv)){failParse();return;}}
+              finalizeValue(vv);
+            }
+            continue;
+          }
+          var c=u[p];
+          if(c===32||c===10||c===13||c===9){p++;continue;}
+          if(expect==="value"||expect==="arrItem"){
+            if(expect==="arrItem"&&c===93){p++;closeFrame();continue;}
+            if(c===123){p++;stack.push({t:"o",v:{},key:null});expect="objKey";continue;}
+            if(c===91){p++;stack.push({t:"a",v:[]});expect="arrItem";continue;}
+            if(c===34){startStr(false);p++;continue;}
+            lit="";
+            continue;
+          }
+          if(expect==="arrComma"){
+            if(c===44){p++;expect="arrItem";continue;}
+            if(c===93){p++;closeFrame();continue;}
+            failParse();return;
+          }
+          if(expect==="objKey"){
+            if(c===125){p++;closeFrame();continue;}
+            if(c===34){startStr(true);p++;continue;}
+            failParse();return;
+          }
+          if(expect==="objColon"){
+            if(c===58){p++;expect="value";continue;}
+            failParse();return;
+          }
+          if(expect==="objComma"){
+            if(c===44){p++;expect="objKey";continue;}
+            if(c===125){p++;closeFrame();continue;}
+            failParse();return;
+          }
+          failParse();return;
+        }
+      }
+      function step(){
+        if(done||doneParse)return;
+        if(expect==="done"){
+          if(!root||typeof root!=="object"){fail("备份数据解析失败");return}
+          done=true;resolve({ok:true,seed:root,hasOldBig:hasOldBig});
+          return;
+        }
+        if(readPos>=f.size){fail("备份数据不完整");return}
+        var s=readPos,e=Math.min(readPos+CH,f.size);readPos=e;
+        hbFileReadBuf(f,s,e).then(function(buf){
+          if(done)return;
+          try{processChunk(new Uint8Array(buf),s)}catch(err){failParse();return;}
+          if(doneParse)return;
+          step();
+        },function(){fail("读取备份失败")});
+      }
+      step();
+    }
+    findTag();
+  });
+}
+/* 扫描备份末尾的大正文脚本块，只记录每块在文件中的字节范围 */
+function hbScanBigBackup(f){
+  return new Promise(function(resolve){
+    var dec=null;try{dec=new TextDecoder("latin1")}catch(e){}
+    var blocks={},cur=null,lastAbs=-1,pos=0,CH=1024*1024,tail="";
+    function scanData(data,base){
+      var i=0;
+      while(true){
+        var io=data.indexOf(HB_BIG_OPEN,i),ic=data.indexOf(HB_SCRIPT_CLOSE,i),idx,kind;
+        if(io<0&&ic<0)break;
+        if(io>=0&&(ic<0||io<ic)){idx=io;kind=1}else{idx=ic;kind=2}
+        var abs=base+idx;
+        if(abs>lastAbs){
+          if(kind===1){
+            if(!cur){
+              var q=data.indexOf('"',idx+HB_BIG_OPEN.length);
+              if(q>=0){
+                var e=data.indexOf('">',q);
+                if(e>=0){
+                  var key=data.slice(idx+HB_BIG_OPEN.length,q);
+                  cur={key:key,start:base+e+2};lastAbs=base+e+2;i=e+2;continue;
+                }
+              }
+            }
+          }else{
+            if(cur){
+              var st=cur.start,en=abs;
+              if(en>=st)(blocks[cur.key]=blocks[cur.key]||[]).push({start:st,end:en});
+              cur=null;lastAbs=abs+HB_SCRIPT_CLOSE.length;i=idx+HB_SCRIPT_CLOSE.length;continue;
+            }
+          }
+        }
+        i=idx+1;
+      }
+    }
+    function step(){
+      if(pos>=f.size){
+        if(cur){var st=cur.start,en=f.size;if(en>=st)(blocks[cur.key]=blocks[cur.key]||[]).push({start:st,end:en})}
+        resolve(blocks);return;
+      }
+      var s=pos,end=Math.min(pos+CH,f.size);pos=end;
+      hbFileReadBuf(f,s,end).then(function(buf){
+        var u8=new Uint8Array(buf),chunk;
+        try{
+          if(dec)chunk=dec.decode(u8,{stream:true});
+          else{var tmp="";for(var i=0;i<u8.length;i+=4096)tmp+=String.fromCharCode.apply(null,u8.subarray(i,Math.min(i+4096,u8.length)));chunk=tmp}
+        }catch(e){chunk="";}
+        var data=tail+chunk,base=s-tail.length;
+        scanData(data,base);
+        tail=data.slice(Math.max(0,data.length-128));
+        setTimeout(step,0);
+      },function(){resolve(blocks)});
+    }
+    step();
+  });
+}
+function hbReadBigBackup(f){
+  return hbReadSeedMeta(f).then(function(sr){
+    if(!sr||!sr.ok)return {ok:false,reason:(sr&&sr.reason)||"读取备份失败"};
+    var seed=sr.seed||{},raw=(seed&&seed.items)||[];
+    if(!raw.length)return {ok:false,reason:"备份里没有工具"};
+    /* 旧格式已经解析出大正文标记，没有末尾分块可扫，直接跳过第二遍文件扫描 */
+    var after=sr.hasOldBig?Promise.resolve({}):hbScanBigBackup(f);
+    return after.then(function(blocks){
+      var blockCount=0;try{blockCount=Object.keys(blocks).length}catch(e){}
+      var hasBig=!!sr.hasOldBig||blockCount>0;
+      var boxList=raw.map(function(x){
+        var isBig=!!(x&&x.__hbBig);
+        var xh=x&&x.html;
+        var h="";
+        if(x&&x.type==="embed"&&!isBig&&typeof xh==="string")h=xh;
+        return {file:{name:f.name},html:h,
+          name:(x&&x.name)||"未命名",desc:(x&&x.desc)||"",size:(x&&x.size)||0,
+          boxItem:x,bigBlocks:blocks,hasBig:hasBig};
+      });
+      return {ok:true,boxList:boxList,folderList:(seed.settings&&seed.settings.folders)||[],bigBlocks:blocks};
+    });
+  });
+}
+/* 把备份里分散的多段字节范围包装成可按连续字节读取的“虚拟文件”，供流式写入复用 */
+function hbBackupSource(file,ranges){
+  var segs=[],total=0;
+  (ranges||[]).forEach(function(r){
+    var len=(r&&r.end||0)-(r&&r.start||0);
+    if(len>0){segs.push({start:r.start,end:r.end,len:len,off:total});total+=len}
+  });
+  return {
+    size:total,
+    slice:function(a,b){
+      var s=(a==null?0:a),e=(b==null?total:b),parts=[];
+      for(var i=0;i<segs.length;i++){
+        var sg=segs[i],ss=sg.off,se=sg.off+sg.len;
+        if(se<=s)continue;
+        if(ss>=e)break;
+        var l=Math.max(0,s-ss),r=Math.min(sg.len,e-ss);
+        if(r>l)parts.push(file.slice(sg.start+l,sg.start+r));
+      }
+      return new Blob(parts,{type:"application/octet-stream"});
+    }
+  };
+}
+
 /* ============ 文件句柄：选一次文件，之后导入自动覆盖 ============ */
 var fsHandle=null;
 function fsIdb(){
@@ -5171,7 +5857,7 @@ function fsStore(h){ try{ fsIdb().then(function(db){ var tx=db.transaction("h","
 function fsLoad(){ return fsIdb().then(function(db){ return new Promise(function(res){
   try{ var tx=db.transaction("h","readonly"); var q=tx.objectStore("h").get("handle"); q.onsuccess=function(){res(q.result||null)}; q.onerror=function(){res(null)}; }catch(e){res(null)}
 }) }).catch(function(){return null}); }
-function fsWrite(h,html){ return h.createWritable().then(function(w){ return w.write(new Blob([html],{type:"text/html"})).then(function(){ return w.close() }); }); }
+function fsWrite(h,data){ var b=(typeof Blob!=="undefined"&&data instanceof Blob)?data:new Blob([data],{type:"text/html"}); return h.createWritable().then(function(w){ return w.write(b).then(function(){ return w.close() }); }); }
 // 若已授权过文件句柄，静默写回；成功返回 true
 function tryAutoOverwrite(html){
   return fsLoad().then(function(h){
@@ -5187,14 +5873,16 @@ function tryAutoOverwrite(html){
   }).catch(function(){ return false });
 }
 
-function downloadText(text,filename){
-  var mime=/\.(svg|txt)$/i.test(filename)?"text/plain;charset=utf-8":"text/html;charset=utf-8";
-  var blob=new Blob([text],{type:mime});
+function downloadBlob(blob,filename){
   var url=URL.createObjectURL(blob);
   var a=document.createElement("a");
   a.href=url;a.download=filename;a.rel="noopener";
   document.body.appendChild(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(url)},8000);
+  setTimeout(function(){URL.revokeObjectURL(url)},60000);
+}
+function downloadText(text,filename){
+  var mime=/\.(svg|txt)$/i.test(filename)?"text/plain;charset=utf-8":"text/html;charset=utf-8";
+  downloadBlob(new Blob([text],{type:mime}),filename);
 }
 /* ============ 导出网页链接为 TXT：按文件夹分类列出所有网址（含网站名称） ============
    顶层网页链接按所在文件夹（含层级路径）分组，「我的工具」「未分类」单独成组；
@@ -5380,51 +6068,61 @@ function _doExportOne(id,fmt){
   downloadText(text,fn);
   toast("已导出「"+it.name+"」");
 }
-function doExport(){ ensureAllContent().then(function(){ _doExport() }) }
-function _doExport(){
-  var html=buildSelfContained();
-  if(!html)return;
+function doExport(){
+  /* 流式生成备份：大工具从 IndexedDB 分片读出后直接写进 Blob，不在内存里拼整串 */
+  bigProgToast("正在生成备份…");
+  buildSelfContainedBlob(DB.items,function(i,n){
+    bigProgToast("正在打包大文件 "+(i+1)+"/"+n+"…");
+  }).then(function(blob){
+    var el=document.querySelector("#toasts .toast.bigprog");if(el)el.remove();
+    if(blob)_doExport(blob);
+  },function(e){
+    var el=document.querySelector("#toasts .toast.bigprog");if(el)el.remove();
+    toast("生成备份失败："+((e&&e.message)||e||"未知错误"),3200);
+  });
+}
+function _doExport(blob){
   // 固定文件名：分享/保存到「文件」时选同一位置，iOS 会提示"替换"，实现覆盖
   var fn="收纳盒备份.html";
   closeSheet();
   // 优先：已授权过的文件句柄，静默覆盖
   try{
-    var done=tryAutoOverwrite(html).then(function(ok){
+    tryAutoOverwrite(blob).then(function(ok){
       if(ok)return;
-      doExportFallback(html,fn);
+      doExportFallback(blob,fn);
     });
     return;
   }catch(e){}
-  doExportFallback(html,fn);
+  doExportFallback(blob,fn);
 }
-function doExportFallback(html,fn){
+function doExportFallback(data,fn){
   // 支持文件系统 API：弹出保存选择器，选同一个文件即可覆盖，并记住句柄
   try{
     if(window.showSaveFilePicker){
       window.showSaveFilePicker({suggestedName:fn,types:[{description:"HTML",accept:{"text/html":[".html",".htm"]}}]})
-      .then(function(h){ return fsWrite(h,html).then(function(){ fsStore(h); fsHandle=h; toast("已保存，之后导入会自动覆盖这个文件",2600); }); })
-      .catch(function(err){ if(err&&err.name==="AbortError")return; shareExport(html,fn); });
+      .then(function(h){ return fsWrite(h,data).then(function(){ fsStore(h); fsHandle=h; toast("已保存，之后导入会自动覆盖这个文件",2600); }); })
+      .catch(function(err){ if(err&&err.name==="AbortError")return; shareExport(data,fn); });
       return;
     }
   }catch(e){}
-  shareExport(html,fn);
+  shareExport(data,fn);
 }
-function shareExport(html,fn){
+function shareExport(data,fn){
   // iOS 优先用系统分享面板：内置 WebView 里 a[download] 会卡死触摸事件
   try{
-    var file=new File([html],fn,{type:"text/html"});
+    var file=(typeof Blob!=="undefined"&&data instanceof Blob)?new File([data],fn,{type:"text/html"}):new File([data],fn,{type:"text/html"});
     if(navigator.canShare&&navigator.canShare({files:[file]})){
       navigator.share({files:[file]}).then(function(){  // 不带 title：iOS 会把标题存成一个多余的小文本文件
         toast("已通过分享面板导出");
       }).catch(function(err){
         if(err&&err.name==="AbortError")return;
-        downloadText(html,fn);
+        if(typeof Blob!=="undefined"&&data instanceof Blob)downloadBlob(data,fn);else downloadText(data,fn);
         showExportSheet(fn);
       });
       return;
     }
   }catch(e){}
-  downloadText(html,fn);
+  if(typeof Blob!=="undefined"&&data instanceof Blob)downloadBlob(data,fn);else downloadText(data,fn);
   showExportSheet(fn);
 }
 function showExportSheet(fn){
@@ -5861,15 +6559,27 @@ function showHelp(){
     '<li><b>日常打开</b>：点卡片进入工具，左上角「返回」回列表。</li></ul>'+
     '<h2>导出备份（建议定期做）</h2>'+
     '<ol><li>点顶栏的<b>下载图标</b>（设置图标旁边）→「导出单文件」；</li>'+
+    '<li>出现「正在生成备份 / 正在打包大文件」提示时，<b>留在当前页面等它走完</b>（含 100MB 以上大工具时可能要几十秒），不要切走或锁屏；</li>'+
     '<li>在系统分享面板选<b>存储到“文件”</b>，存一份 <span class="kbd">收纳盒备份.html</span>；</li>'+
     '<li>已存在同名文件时 iOS 会提示「<b>替换</b>」，点替换即完成更新备份。</li></ol>'+
-    '<p class="hint">日常不导出也不影响使用；但换设备、清数据、删图标之前，先确认备份是最新的。</p>'+
+    '<p class="hint">备份是<b>流式生成</b>的：单个工具正文超过 1MB 会单独放进备份文件末尾的文本块，不再把所有内容拼成一串塞进内存，所以带 100MB 以上大工具也能正常导出、不会闪退回主页。普通小工具仍写在文件里，格式和以前一样。日常不导出也不影响使用；但换设备、清数据、删图标之前，先确认备份是最新的。</p>'+
     '<p class="hint" style="margin-top:6px">只想整理网址：点顶栏<b>下载图标</b> →「<b>导出网页链接（.txt）</b>」，会把收藏的所有网页网址按文件夹分类导出成文本文件，每条都带网站名称。</p>'+
-    '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><div><b>怎么判断备份是否正常：</b>如果导出的备份文件只有 <b>450KB</b> 左右（基本就是一个空的收纳盒骨架，里面没有工具内容），说明它是<strong>错误文件</strong>（旧缓存版本导出的）。解决方法：先在浏览器里刷新一次网站，再彻底关闭并重开桌面图标后重新导出；仍不行就删除桌面图标、在浏览器重新「添加到主屏幕」。正常的备份会更大，具体取决于你收藏了多少工具。</div></div>'+
+    '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><div><b>怎么判断备份是否正常：</b>如果导出的备份文件只有 <b>550KB</b> 左右（基本就是一个空的收纳盒骨架，里面没有工具内容），说明它是<strong>错误文件</strong>（旧缓存版本导出的）。解决方法：先在浏览器里刷新一次网站，再彻底关闭并重开桌面图标后重新导出；仍不行就删除桌面图标、在浏览器重新「添加到主屏幕」。正常的备份会更大，具体取决于你收藏了多少工具。</div></div>'+
     '<h2>换设备 / 数据丢失后恢复</h2>'+
     '<ol><li>打开收纳盒（在线链接或新文件）；</li>'+
     '<li>点「添加」→<b>选择 HTML 文件</b>，选中之前备份的 <span class="kbd">收纳盒备份.html</span>，里面的工具会被识别恢复；</li>'+
+    '<li>大备份会边读边把大工具写回设备，过程中有进度提示，等提示完成再操作，期间不要切走或锁屏；</li>'+
     '<li>恢复后重新添加到主屏幕即可。</li></ol>'+
+    '<p class="hint"><b>旧版本导出的备份：</b>5.6 以前导出的 HTML 备份也能直接导入——小备份和以前一样整份读取；含超大工具的旧备份会改为<b>流式解析</b>，只读工具的名称、备注、分组等信息，大正文在导入时边解码边分片写回，<b>不再有 16MB 的整段限制</b>，以前因为太大而打不开的那份旧备份现在也能直接救回来。</p>'+
+    '<h2>大文件工具（100MB 以上）</h2>'+
+    '<ul><li><b>导入</b>：超过 8MB 的 HTML 文件会自动改为<b>边读边写、分片保存</b>（每片 512KB 分批写入），不再整份读进内存；进度提示走完才算完成，期间不要切走或锁屏；</li>'+
+    '<li><b>存储空间不足</b>时会明确提示，删掉不用的超大工具腾出空间后再试；</li>'+
+    '<li><b>打开</b>：大工具用独立数据读取，第一次打开会稍慢一会儿，之后可以反复正常打开；如果卡片显示「缺内容」或提示分片不完整，<b>重新导入同一个文件一次</b>即可补齐（同名同大小会复用原卡片，不用先删）；</li>'+
+    '<li><b>备份</b>：大工具会随备份一起导出和恢复，导出 / 恢复都有进度提示，等完成再离开页面。</li></ul>'+
+    '<h2>页面还是旧版本 / 清理缓存</h2>'+
+    '<ul><li>正常情况下更新后会自动用上新版，<b>不需要</b>每次手动清理；</li>'+
+    '<li><b>只有这些特殊情况才需要清理页：</b>设备仍显示旧版本号（上传新版本后等了十几分钟还是旧版）；页面明显异常（样式错乱、按钮无反应、反复白屏 / 闪退回主页）；或之前卡在老版本上一直没恢复。遇到这些情况，在<b>出问题的浏览器或主屏幕图标里</b>打开清理页：<span class="kbd">https://jiulin-n.github.io/fix.html</span>；主屏幕图标没有地址栏，可以先把这条网址收藏成一条<b>网页链接</b>收进收纳盒，再在收纳盒里点开它；</li>'+
+    '<li>清理页会注销旧的离线缓存并回到最新版，<b>只清页面缓存，不会删除你保存的工具、文件夹和分组</b>；清理完成后重新打开收纳盒即可。只是正常更新、大文件导入失败或备份问题，都不需要清理缓存。</li></ul>'+
     '<h2>管理小技巧</h2>'+
     '<ul><li>卡片右上角 <b>⋯</b>：重命名、<b>置顶</b>、移动到文件夹、<b>导出文件</b>（单个工具导出 .html / 进度条 .svg）、删除；置顶的条目会排到最前面，主页面、我的工具、进度条库、图标库、星标页都一样；</li>'+
     '<li>顶栏 <b>⚙ 设置图标</b>：使用说明、✉ 通知信箱都收在里面；还可以分别开关「我的工具 / 进度条库 / 图标库」三个入口；</li>'+
@@ -7910,6 +8620,11 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
+ {id:"5.6",title:"5.6版本更新通知",date:"12月19日",body:
+  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>大文件工具（100MB 以上）现在能真正用起来了：</b>超过 8MB 的 HTML 会改成<b>边读边写、分片保存</b>（每片 512KB），后台按片存进设备，不再整份塞进内存；之前「内容缓存失败」和分片变成 <b>0/N</b> 的问题都已修好。打开大工具时改用独立数据读取，第一次打开正常，<b>关掉再开也能正常打开</b>。之前没存成功、或卡片显示「缺内容 / 分片不完整」的大工具，<b>重新导入同一个文件一次</b>即可恢复，不用先删除旧卡片。</div></div>'+
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>导出备份不再闪退回主页：</b>以前导出会把所有工具正文（包括那个 123MB 的）整份拼成一条字符串，手机内存撑不住就会闪退重载。现在导出改为<b>流式生成</b>：大正文从分片里逐块读出，直接写进备份文件，不再整串过内存，带超大工具也能正常导出；导入大备份也同样是边读边写、不再闪退。<b>导出 / 恢复大备份时请留在页面等进度提示走完</b>，不要切走或锁屏。</div></div>'+
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/></svg><div><b>旧版本导出的 HTML 备份也能直接导入：</b>5.6 以前导出的备份把大工具正文整段内联在数据里，以前遇到上百 MB 会因为一次读进内存而失败；现在改为<b>流式解析</b>——只读工具的名称、备注、分组等小信息，大正文在导入时边解码边分片写回，<b>整份备份再大也能直接恢复</b>，不用重新导出旧备份。小备份（8MB 以下）本来就照常导入，这次没有改动。</div></div>'+
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><div><b>清理缓存网址：</b>如果某台设备仍卡在旧版本或页面异常，在<b>出问题的浏览器 / 主屏幕图标里</b>打开 <span class="kbd">https://jiulin-n.github.io/fix.html</span>（主屏幕图标没有地址栏，可以先把这条网址收藏成一条<b>网页链接</b>放进收纳盒，再在收纳盒里点开）执行清理。它会注销旧的离线缓存并回到最新版，<b>只清页面缓存，不会删除你保存的工具、文件夹和分组</b>。正常情况下不需要用它。</div></div>'},
  {id:"4.6",title:"4.6版本更新通知",date:"12月19日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>修复大工具导入失败：</b>以前导入上百 MB 的大 HTML 工具时，会提示「内容缓存失败，请导出单文件保存」——原因是手机浏览器不允许一次存入这么大的内容。现在改成<b>分片保存</b>，把大文件拆成小块分批写入，<b>100MB 以上的大工具也能正常存进设备</b>，不再弹这个提示，刷新、重开都还在。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>老的、已存好的工具不受影响：</b>这次改动只针对超大文件，之前能正常保存的工具照常打开，备份的导入导出也和以前一样。如果之前某个大工具没存成功，到 4.6 后<b>重新导入一次</b>那个文件即可。</div></div>'},
@@ -7972,7 +8687,7 @@ var NOTICES=[
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg><div><b>网页链接新打开方式：</b>网页现在会在收纳盒里直接打开（带返回按钮）。如果网页显示空白（该网站禁止内嵌），点顶栏 <b>↗</b> 换新窗口打开，并会提示「已记住：这个网站以后直接在新窗口打开」——之后这个网站都会自动直接跳转，不再白屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div><b>新增整理模式：</b>点文件夹行最前面的 <b>✏️ 小铅笔</b>进入整理。整理状态下：<b>点文件夹名字</b>可以直接重命名；<b>长按拖动</b>可以调整文件夹顺序，也可以拖动下方的工具卡片调整位置；点文件夹上的 <b>×</b> 删除文件夹（里面的工具不会被删）。平时不进整理模式，怎么点都不会误删。</div></div>'}
 ];
-var NOTICE_KEY="hb.notice.v15";
+var NOTICE_KEY="hb.notice.v18";
 function mailUnread(){
   try{ return localStorage.getItem(NOTICE_KEY)!=="read" }catch(e){ return true }
 }
