@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1234a-->
+<!--hb:build-b1235a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1234a",VER_LABEL="4.5";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1235a",VER_LABEL="4.6";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -1857,33 +1857,112 @@ function cdb(){
   });
   return _CDB_OPENING;
 }
-function cdbPutAll(map){
-  if(!Object.keys(map).length)return Promise.resolve(true);
-  return cdb().then(function(db){ return new Promise(function(res,rej){
+/* ---- 大内容分片：单条字符串太大时，移动端 WebView 一次 put 会失败（"内容缓存失败"）。
+   把超过阈值的正文拆成多片分别存，主 key 只留一个指针对象，读时透明拼回。
+   分片 key 用 key+"#hbpart#"+片号，普通 key 完全不受影响，旧数据（纯字符串）照常读。 ---- */
+var HB_PART_LIMIT=1024*1024;      // 超过 1MB 才分片
+var HB_PART_SIZE=512*1024;        // 每片 512KB
+var HB_PARTS_PER_TX=8;            // 每个事务最多写 8 片（约 4MB），避免单事务过大
+var HB_PART_META="__hbParts";     // 指针对象里的片数标记
+var HB_PART_SEP="#hbpart#";
+function hbIsMeta(v){ return v&&typeof v==="object"&&v[HB_PART_META]>0; }
+function hbPartKey(k,i){ return k+HB_PART_SEP+i; }
+/* 一个小事务写一批条目；cleanParts=true 时先清掉这些 key 的残留分片
+   （用于普通内容写入——某个 key 从大改小后，旧分片必须清掉，否则白占空间） */
+function cdbWriteBatch(db,entries,cleanParts){
+  if(!entries||!entries.length)return Promise.resolve(true);
+  return new Promise(function(res,rej){
     try{
       var tx=db.transaction(CDB_STORE,"readwrite"),st=tx.objectStore(CDB_STORE);
-      Object.keys(map).forEach(function(k){ st.put(map[k],k) });
-      tx.oncomplete=function(){res(true)}; tx.onerror=function(){rej(tx.error)};
+      if(cleanParts){
+        var keys=entries.map(function(e){return e.k}),ki=0;
+        (function nextKey(){
+          if(ki>=keys.length)return;
+          var prefix=keys[ki++]+HB_PART_SEP;
+          var cur=st.openCursor(IDBKeyRange.bound(prefix,prefix+"\uffff"));
+          cur.onsuccess=function(){ var c=cur.result; if(c){ c.delete(); c.continue(); } else nextKey(); };
+        })();
+      }
+      entries.forEach(function(e){ st.put(e.v,e.k) });
+      tx.oncomplete=function(){res(true)};
+      tx.onerror=function(){rej(tx.error)};
+      tx.onabort=function(){rej(tx.error||new Error("idb abort"))};
     }catch(e){rej(e)}
-  })});
+  });
+}
+/* 删掉一个 key 的所有旧分片（重写大内容前先清旧片，避免片数变少时残留孤儿片） */
+function cdbDelParts(db,key){
+  return new Promise(function(res){
+    try{
+      var prefix=key+HB_PART_SEP;
+      var rng=IDBKeyRange.bound(prefix,prefix+"\uffff");
+      var tx=db.transaction(CDB_STORE,"readwrite"),st=tx.objectStore(CDB_STORE),cur=st.openCursor(rng);
+      cur.onsuccess=function(){ var c=cur.result; if(c){ c.delete(); c.continue(); } };
+      tx.oncomplete=function(){res(true)}; tx.onerror=function(){res(false)}; tx.onabort=function(){res(false)};
+    }catch(e){res(false)}
+  });
+}
+function cdbPutAll(map){
+  var allKeys=Object.keys(map);
+  if(!allKeys.length)return Promise.resolve(true);
+  var small=[],big=[];
+  allKeys.forEach(function(k){
+    var v=map[k];
+    if(typeof v==="string"&&v.length>HB_PART_LIMIT){
+      big.push({k:k,v:v,n:Math.ceil(v.length/HB_PART_SIZE)});
+    }else small.push({k:k,v:v});
+  });
+  return cdb().then(function(db){
+    var chain=Promise.resolve(true);
+    // 小内容：一个事务写完（绝大多数工具都走这条，速度和原来一样）；顺带清掉这些 key 可能残留的旧分片
+    if(small.length)chain=chain.then(function(){return cdbWriteBatch(db,small,true)});
+    // 大内容：先删旧分片 → 分批写新分片 → 最后写指针（指针最后写，读到半成品也无妨）
+    big.forEach(function(b){
+      chain=chain.then(function(){return cdbDelParts(db,b.k)});
+      for(var start=0;start<b.n;start+=HB_PARTS_PER_TX){
+        (function(s){
+          var batch=[];
+          for(var j=s;j<Math.min(s+HB_PARTS_PER_TX,b.n);j++)
+            batch.push({k:hbPartKey(b.k,j),v:b.v.substr(j*HB_PART_SIZE,HB_PART_SIZE)});
+          chain=chain.then(function(){return cdbWriteBatch(db,batch)});
+        })(start);
+      }
+      (function(k,n){ chain=chain.then(function(){return cdbWriteBatch(db,[{k:k,v:{[HB_PART_META]:n}}])}); })(b.k,b.n);
+    });
+    return chain;
+  });
 }
 function cdbAll(){ return cdb().then(function(db){ return new Promise(function(res){
   try{
-    var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),out={};
+    var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),out={},meta=[];
     var q=st.openCursor();
-    q.onsuccess=function(){ var c=q.result; if(c){ out[c.key]=c.value; c.continue(); } else res(out); };
+    q.onsuccess=function(){
+      var c=q.result;
+      if(c){
+        if(hbIsMeta(c.value))meta.push(c.key); else out[c.key]=c.value;
+        c.continue();
+      }else{
+        // 分片指针用 cdbGet 透明拼回
+        Promise.all(meta.map(function(k){return cdbGet(k).then(function(v){ if(v!=null)out[k]=v })})).then(function(){res(out)}).catch(function(){res(out)});
+      }
+    };
     q.onerror=function(){res({})};
   }catch(e){res({})}
 })}).catch(function(){return {}}); }
 function cdbDel(ids){
   if(!ids||!ids.length)return Promise.resolve(false);
-  return cdb().then(function(db){ return new Promise(function(res){
-    try{
-      var tx=db.transaction(CDB_STORE,"readwrite"),st=tx.objectStore(CDB_STORE);
-      ids.forEach(function(k){ try{st.delete(k)}catch(e){} });
-      tx.oncomplete=function(){res(true)}; tx.onerror=function(){res(false)};
-    }catch(e){res(false)}
-  })}).catch(function(){return false});
+  return cdb().then(function(db){
+    return new Promise(function(res){
+      try{
+        var tx=db.transaction(CDB_STORE,"readwrite"),st=tx.objectStore(CDB_STORE);
+        ids.forEach(function(k){ try{st.delete(k)}catch(e){} });
+        tx.oncomplete=function(){res(true)}; tx.onerror=function(){res(false)};
+      }catch(e){res(false)}
+    }).then(function(ok){
+      // 主 key 删掉后，连带删掉它的分片（改名前是分片的条目也必须清干净）
+      return ids.reduce(function(p,k){return p.then(function(){return cdbDelParts(db,k)})},Promise.resolve(true)).then(function(){return ok});
+    });
+  }).catch(function(){return false});
 }
 /* ---------- 正文按需读取 ----------
    工具正文（html）不再在启动时全部读回内存：50MB 全量进内存会拖住首屏、也吃光 WebView 的余量。
@@ -1892,7 +1971,23 @@ function cdbGet(key){
   return cdb().then(function(db){ return new Promise(function(res){
     try{
       var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),q=st.get(key);
-      q.onsuccess=function(){res(q.result==null?null:q.result)};
+      q.onsuccess=function(){
+        var v=q.result;
+        if(v==null){res(null);return}
+        if(!hbIsMeta(v)){res(v);return}            // 普通内容 / 旧格式：直接返回
+        var n=v[HB_PART_META],parts=new Array(n),got=0,fail=false;
+        var tx2=db.transaction(CDB_STORE,"readonly"),st2=tx2.objectStore(CDB_STORE);
+        for(var i=0;i<n;i++){
+          (function(i){
+            var qq=st2.get(hbPartKey(key,i));
+            qq.onsuccess=function(){ parts[i]=qq.result==null?"":qq.result; got++ };
+            qq.onerror=function(){ fail=true; got++ };
+          })(i);
+        }
+        tx2.oncomplete=function(){ res(fail?null:parts.join("")) };
+        tx2.onerror=function(){ res(null) };
+        tx2.onabort=function(){ res(null) };
+      };
       q.onerror=function(){res(null)};
     }catch(e){res(null)}
   })}).catch(function(){return null});
@@ -1901,7 +1996,9 @@ function cdbKeys(){
   return cdb().then(function(db){ return new Promise(function(res){
     try{
       var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),q=st.getAllKeys();
-      q.onsuccess=function(){res(q.result||[])};
+      // 分片 key 跟随主 key 的生命周期（由 cdbPutAll/cdbDel 管理），不参与"孤儿清理"，这里过滤掉
+      var re=new RegExp(HB_PART_SEP+"\\d+$");
+      q.onsuccess=function(){res((q.result||[]).filter(function(k){return !re.test(String(k))}))};
       q.onerror=function(){res([])};
     }catch(e){res([])}
   })}).catch(function(){return []});
@@ -1912,14 +2009,25 @@ function cdbGetMany(keys){
   if(!keys||!keys.length)return Promise.resolve({});
   return cdb().then(function(db){ return new Promise(function(res){
     try{
-      var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),out={};
+      var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),out={},metaKeys=[];
       keys.forEach(function(k){
         try{
           var q=st.get(k);
-          q.onsuccess=function(){ if(q.result!=null)out[k]=q.result; };
+          q.onsuccess=function(){
+            var v=q.result;
+            if(v==null)return;
+            if(hbIsMeta(v))metaKeys.push(k);   // 分片内容：等主线程事务结束后逐个重组
+            else out[k]=v;
+          };
         }catch(e){}
       });
-      tx.oncomplete=function(){res(out)};
+      tx.oncomplete=function(){
+        // 分片条目较少见（启动只读缩略图 SVG/封面，通常不分片），逐个重组即可
+        Promise.all(metaKeys.map(function(k){return cdbGet(k).then(function(v){return [k,v]})})).then(function(pairs){
+          pairs.forEach(function(p){ if(p[1]!=null)out[p[0]]=p[1] });
+          res(out);
+        }).catch(function(){res(out)});
+      };
       tx.onerror=function(){res(out)};
       tx.onabort=function(){res(out)};
     }catch(e){res({})}
@@ -7466,6 +7574,9 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
+ {id:"4.6",title:"4.6版本更新通知",date:"12月19日",body:
+  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>修复大工具导入失败：</b>以前导入上百 MB 的大 HTML 工具时，会提示「内容缓存失败，请导出单文件保存」——原因是手机浏览器不允许一次存入这么大的内容。现在改成<b>分片保存</b>，把大文件拆成小块分批写入，<b>100MB 以上的大工具也能正常存进设备</b>，不再弹这个提示，刷新、重开都还在。</div></div>'+
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>老的、已存好的工具不受影响：</b>这次改动只针对超大文件，之前能正常保存的工具照常打开，备份的导入导出也和以前一样。如果之前某个大工具没存成功，到 4.6 后<b>重新导入一次</b>那个文件即可。</div></div>'},
  {id:"3.10",title:"3.10版本更新通知",date:"12月12日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9 3 7l2-2"/><path d="M3 7h11a5 5 0 0 1 0 10H9"/><path d="M5 15l-2 2 2 2"/></svg><div><b>主页面拖动排序对齐进度条库：</b>点铅笔进入整理后，卡片上会出现和进度条库一样的<b>虚线框</b>，并提示「长按卡片拖动改顺序」；落位判定也换成同一套——同一视觉行比左右、跨行才比上下，两列瀑布流里卡片高低不齐时不会再「跳得莫名其妙」。<b>三列视图、列表视图</b>也一并支持了这套拖动；<b>一根手指拎着卡片、另一根手指滚页面</b>也和进度条库一样可用——整理态下列表改成在自己的容器里滚动（原来靠滚整页，iOS 会一边滚一边弹回、看着直抖），现在和进度条库同一套机制。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>整理态只框卡片：</b>文件夹胶囊和筛选条不再套虚线圈，视线更集中在能拖的卡片上。</div></div>'},
