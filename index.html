@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1239a-->
+<!--hb:build-b1240a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1239a",VER_LABEL="5.0";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1240a",VER_LABEL="5.1";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -1800,6 +1800,16 @@ var isIOS=/iP(hone|ad|od)/.test(navigator.platform)||(navigator.maxTouchPoints>1
 var hasFs=!("showOpenFilePicker" in window)&&!0;
 var uid=function(){return Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4)};
 
+/* 单例进度提示：更新同一条 toast 的文字（大文件导入进度用） */
+function bigProgToast(msg){
+  try{
+    var box=$("#toasts");if(!box)return null;
+    var el=box.querySelector(".toast.bigprog");
+    if(!el){el=document.createElement("div");el.className="toast bigprog";box.appendChild(el)}
+    el.textContent=msg;el.__life=600000;armToast(el);
+    return el;
+  }catch(e){return null}
+}
 function toast(msg,ms){
   var box=$("#toasts");var el=document.createElement("div");
   el.className="toast";el.textContent=msg;box.appendChild(el);
@@ -1867,6 +1877,7 @@ var HB_PARTS_PER_TX=8;            // 每个事务最多写 8 片（约 4MB），
 var HB_PART_META="__hbParts";     // 指针对象里的片数标记
 var HB_PART_SEP="#hbpart#";
 var HB_BLOB_OPEN=8*1024*1024;     // 超过 8MB 的 HTML 用 Blob URL 打开（srcdoc 塞超大字符串会让 iOS WebKit 崩溃）
+var HB_STREAM_IMPORT=8*1024*1024;  // 超过 8MB 的 HTML 导入时不整份读进内存，改为边读边写 IndexedDB（避免导入时内存崩溃→重载回退旧版）
 function hbIsMeta(v){ return v&&typeof v==="object"&&v[HB_PART_META]>0; }
 function hbPartKey(k,i){ return k+HB_PART_SEP+i; }
 /* 一个小事务写一批条目；cleanParts=true 时先清掉这些 key 的残留分片
@@ -1933,6 +1944,84 @@ function cdbPutAll(map){
     });
     return chain;
   });
+}
+/* 超大 HTML 流式写入：从 File 分块读取 → 解码 → 每 512KB 一片分批写入 IndexedDB。
+   全程只在内存里保留 1~2 个分片的字符串，不会把整份上百 MB 读进内存——
+   之前整份读入 + 分片再拷贝会把 iOS WebView 撑崩，崩溃重载后命中旧缓存又显示 4.2。 */
+function cdbPutBigFile(key,file,onProgress){
+  return cdb().then(function(db){
+    return cdbDelParts(db,key).then(function(){
+      return new Promise(function(res){
+        var CHUNK=256*1024;
+        var buf="",batch=[],count=0,off=0,size=file.size||0,ended=false,dec=null;
+        try{ if(typeof TextDecoder!=="undefined")dec=new TextDecoder("utf-8"); }catch(e){ dec=null }
+        function flushBatch(){
+          if(!batch.length)return Promise.resolve(true);
+          var b=batch;batch=[];
+          return cdbWriteBatch(db,b);
+        }
+        function pushPiece(piece){
+          batch.push({k:hbPartKey(key,count++),v:piece});
+          if(batch.length>=HB_PARTS_PER_TX)return flushBatch();
+          return Promise.resolve(true);
+        }
+        function feed(txt){
+          buf+=txt;
+          var chain=Promise.resolve(true);
+          while(buf.length>=HB_PART_SIZE){
+            var pc=buf.slice(0,HB_PART_SIZE);buf=buf.slice(HB_PART_SIZE);
+            chain=chain.then((function(x){return function(){return pushPiece(x)}})(pc));
+          }
+          return chain;
+        }
+        function fail(msg){
+          if(ended)return;ended=true;
+          cdbDelParts(db,key).then(function(){res({ok:false,err:msg})},function(){res({ok:false,err:msg})});
+        }
+        function complete(){
+          if(ended)return;
+          var chain=Promise.resolve(true);
+          if(dec){ try{ var tail=dec.decode();if(tail)chain=chain.then(function(){return feed(tail)}) }catch(e){} }
+          chain.then(function(){
+            var c2=Promise.resolve(true);
+            if(buf.length){var last=buf;buf="";c2=c2.then(function(){return pushPiece(last)})}
+            return c2;
+          }).then(function(){return flushBatch()}).then(function(){
+            if(ended)return;
+            ended=true;
+            if(!count){res({ok:true,parts:0});return}
+            var meta={};meta[HB_PART_META]=count;
+            cdbWriteBatch(db,[{k:key,v:meta}]).then(function(){res({ok:true,parts:count})},function(){res({ok:false,err:"写入失败"})});
+          },function(){fail("写入失败")});
+        }
+        function step(){
+          if(ended)return;
+          if(off>=size){complete();return}
+          var end=Math.min(off+CHUNK,size),blob;
+          try{blob=file.slice(off,end)}catch(e){fail("读取文件失败");return}
+          off=end;
+          var fr=new FileReader();
+          fr.onload=function(){
+            var txt;
+            try{
+              if(dec)txt=dec.decode(new Uint8Array(fr.result),{stream:true});
+              else txt=String(fr.result||"");
+            }catch(e){fail("解码失败");return}
+            feed(txt).then(function(){
+              if(onProgress){try{onProgress(Math.min(99,Math.round(off/size*100)))}catch(e){}}
+              step();
+            },function(){fail("写入失败")});
+          };
+          fr.onerror=function(){fail("读取文件失败")};
+          try{
+            if(dec)fr.readAsArrayBuffer(blob);
+            else fr.readAsText(blob,"utf-8");
+          }catch(e){fail("读取文件失败")}
+        }
+        step();
+      });
+    });
+  }).catch(function(){ return {ok:false,err:"数据库不可用"} });
 }
 function cdbAll(){ return cdb().then(function(db){ return new Promise(function(res){
   try{
@@ -4620,12 +4709,9 @@ function readFiles(files){
   toast(list.length>1?("正在解析 "+list.length+" 个文件…"):"正在解析文件，大文件需要几秒…",1800);
   Promise.all(list.map(function(f){
     return new Promise(function(res){
-      var r=new FileReader();
-      r.onload=function(){
-        var html=String(r.result||"");
+      function parseText(html){
         // 收纳盒备份文件：不是工具，拆出里面内嵌的工具逐个导入
         // 特征检测放宽：seed-data 标签 / 版本号变量 / 标题，兼容旧版导出格式
-        var isShelf = html.indexOf('id="seed-data"')>=0 || html.indexOf('seed-data')>=0 && html.indexOf('appList')>=0 || html.indexOf("__hbver")>=0;
         var isShelf = html.indexOf('id="seed-data"')>=0 || html.indexOf('seed-data')>=0 && html.indexOf('appList')>=0 || html.indexOf("__hbver")>=0;
         var legacyShelf = !isShelf && html.indexOf('id="appList"')>=0 && /收纳盒/.test(html.slice(0,4000));
         if(legacyShelf){
@@ -4660,7 +4746,33 @@ function readFiles(files){
         res({file:f,html:html,name:(f.name.replace(/\.html?$/i,"")||guessName(html,f.name)),
           titleName:(function(){var t=guessName(html,f.name);return t&&t!==f.name.replace(/\.html?$/i,"")?t:""})(),
           desc:guessDesc(html),size:f.size});
-      };
+      }
+      /* 超大文件（>8MB）：绝不整份读成字符串，只读开头取名称/描述；
+         正文等用户确认导入后由 cdbPutBigFile 边读边写，内存峰值只有几 MB。
+         之前整份 123MB 读入内存会把 iOS WebView 撑崩，崩溃重载后命中旧缓存又变成 4.2。 */
+      if(f.size>HB_STREAM_IMPORT){
+        var fh=new FileReader();
+        fh.onload=function(){
+          var head=String(fh.result||"");
+          var headIsShelf=head.indexOf('id="seed-data"')>=0||head.indexOf("__hbver")>=0;
+          if(headIsShelf){
+            /* 备份文件要整体 JSON.parse，只能完整读取（数据都在文件里） */
+            var rb=new FileReader();
+            rb.onload=function(){parseText(String(rb.result||""))};
+            rb.onerror=function(){res({file:f,html:"",name:f.name,desc:"",size:f.size,err:true})};
+            rb.readAsText(f,"utf-8");
+            return;
+          }
+          var fn=f.name.replace(/\.html?$/i,"")||"";
+          var tn=guessName(head,f.name);
+          res({file:f,html:"",name:fn||tn||f.name,titleName:(fn&&tn&&tn!==fn)?tn:"",desc:guessDesc(head),size:f.size,stream:true});
+        };
+        fh.onerror=function(){res({file:f,html:"",name:f.name,desc:"",size:f.size,err:true})};
+        fh.readAsText(f.slice(0,Math.min(f.size,262144)),"utf-8");
+        return;
+      }
+      var r=new FileReader();
+      r.onload=function(){parseText(String(r.result||""))};
       r.onerror=function(){res({file:f,html:"",name:f.name,desc:"",size:f.size,err:true})};
       r.readAsText(f,"utf-8");
     });
@@ -4825,6 +4937,11 @@ function doImport(){
     toast("已打包成盒中盒（"+inner.length+" 个内容），点开即可使用",2600);
     return;
   }
+  /* 超大文件走流式写入（见 cdbPutBigFile）：盒中盒无法边读边打包，提示改用内嵌打包 */
+  if(mode==="bundle"&&pending.some(function(r){return r.stream})){
+    toast("超大文件请用「内嵌打包」导入",2600);return;
+  }
+  var streamJobs=[];
   var n=0,total=0;
   pending.forEach(function(r){
     // 去重：同名同大小已存在则跳过
@@ -4836,6 +4953,22 @@ function doImport(){
       if(mineFlag)copy.mine=true;
       DB.items.push(normalize(copy));
       n++;total+=b.size||0;
+      return;
+    }
+    if(r.stream&&mode==="embed"){
+      var sexist=DB.items.find(function(x){return x.name===r.name&&x.size===r.size&&x.type==="embed"});
+      if(sexist){
+        /* 同名同大小已存在：复用原卡片，正文用流式方式重写（旧正文可能缺/不完整） */
+        sexist.html="";sexist._missing=0;
+        streamJobs.push({id:sexist.id,file:r.file,name:r.name});
+        n++;total+=r.size;
+        return;
+      }
+      var sit=normalize({id:uid(),name:r.name,desc:r.desc,type:"embed",html:"",size:r.size,
+        addedAt:Date.now(),tags:["导入"],mine:mineFlag});
+      DB.items.push(sit);
+      streamJobs.push({id:sit.id,file:r.file,name:r.name});
+      n++;total+=r.size;
       return;
     }
     var exist=DB.items.find(function(x){return x.name===r.name&&x.size===r.size&&x.type===mode});
@@ -4863,8 +4996,27 @@ function doImport(){
   restorePendingFolders();
   var sp=save();render();closeSheet();pending=[];
   if(!n){toast("都已存在，未重复添加");return}
-  var _bigImported=(mode==="embed"&&total>HB_BLOB_OPEN);
-  if(_bigImported){
+  if(streamJobs.length){
+    /* 边读边写：进度显示在同一条 toast 上；整条链并入 _saveChain，导入后立刻点开也会等写完再读 */
+    var streamFail=null;
+    bigProgToast("正在保存大文件 0%…");
+    var jobChain=Promise.resolve(true);
+    streamJobs.forEach(function(job){
+      jobChain=jobChain.then(function(){
+        return cdbPutBigFile(job.id,job.file,function(pct){ bigProgToast("正在保存大文件 "+pct+"%…") });
+      }).then(function(rs){
+        if(rs&&rs.ok){ /* ok */ }
+        else{ streamFail=streamFail||{name:job.name,err:(rs&&rs.err)||"写入失败"}; }
+      });
+    });
+    _saveChain=Promise.all([_saveChain.catch(function(){}),jobChain.catch(function(){}),sp.catch(function(){})]);
+    jobChain.then(function(){
+      var el=document.querySelector("#toasts .toast.bigprog");if(el)el.remove();
+      render();
+      if(streamFail)toast("大文件没存成功（"+streamFail.err+"），请重新导入一次",3200);
+      else toast("已导入 "+n+" 个工具，共 "+bytes(total),2600);
+    });
+  }else if(mode==="embed"&&total>HB_BLOB_OPEN){
     toast("正在保存大文件，请稍候…",2600);
     sp.then(function(ok){
       if(ok)toast("已导入 "+n+" 个工具，共 "+bytes(total),2600);
@@ -7647,6 +7799,17 @@ if(!inFile&&location.protocol.indexOf("http")===0){
       }
     }
   }).catch(function(){});
+}
+/* 用带参数网址（?v= / ?fresh=）打开时，顺手在后台把不带参数的首页 HTTP 缓存刷成当前版本，
+   避免以后冷启动/崩溃重载时从 10 分钟缓存里拿到旧版首页 */
+if(!inFile&&location.protocol.indexOf("http")===0&&location.search){
+  setTimeout(function(){
+    try{
+      fetch(location.pathname,{cache:"reload"}).catch(function(){});
+      var root=location.pathname.replace(/[^\/]*$/,"");
+      if(root&&root!==location.pathname)fetch(root,{cache:"reload"}).catch(function(){});
+    }catch(e){}
+  },1200);
 }
 /* 白屏自愈：主屏 PWA 长时间后偶发脚本未执行，3 秒后页面仍是空白就自动刷新一次 */
 setTimeout(function(){

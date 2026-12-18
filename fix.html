@@ -29,13 +29,11 @@
   function target(){ return '/index.html?fresh=' + Date.now(); }
   function inFrame(){ try{ return window.top!==window }catch(e){ return true } }
 
-  /* 在收纳盒查看器（iframe）里打开时，直接在这里清理可能会被沙盒限制：
-     让用户点一下按钮，用 target="_top" 把清理页加载到顶层（同一个 PWA/浏览器环境）再执行。 */
+  /* 在收纳盒查看器（iframe）里打开时也直接执行清理：
+     同源 iframe 同样能注销 Service Worker、删除 Cache Storage，不需要用户点按钮；
+     清理完再给一个跳回顶层的按钮（sandbox 可能拦截顶层跳转，届时提示手动重开）。 */
   if(inFrame()){
-    say('检测到是在收纳盒内打开：请点下面按钮，让清理在收纳盒本体里执行');
-    goA.href='/fix.html?top=1';
-    goA.style.display='inline-block';
-    return;
+    say('检测到在收纳盒内打开：直接在本页清理旧后台程序与页面缓存（不会动工具数据）');
   }
 
   (async function(){
@@ -66,11 +64,18 @@
       say('✓ 已刷新首页缓存为最新版');
     }catch(e){}
 
-    say('✓ 完成，正在打开最新版收纳盒……');
-    goA.href=target(); goA.removeAttribute('target');
-    goA.textContent='打开最新版收纳盒';
-    goA.style.display='inline-block';
-    setTimeout(function(){ location.replace(target()); }, 1500);
+    if(inFrame()){
+      goA.href=target(); goA.removeAttribute('target');
+      goA.textContent='点此打开最新版收纳盒';
+      goA.style.display='inline-block';
+      say('✓ 清理完成。如果上面的按钮点了没反应，请把收纳盒（主屏图标）上滑彻底关掉再重开');
+    }else{
+      say('✓ 完成，正在打开最新版收纳盒……');
+      goA.href=target(); goA.removeAttribute('target');
+      goA.textContent='打开最新版收纳盒';
+      goA.style.display='inline-block';
+      setTimeout(function(){ location.replace(target()); }, 1500);
+    }
   })();
 })();
 </script>
