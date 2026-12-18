@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1243a-->
+<!--hb:build-b1244a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1243a",VER_LABEL="5.4";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1244a",VER_LABEL="5.5";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -1979,7 +1979,20 @@ function cdbPutAll(map){
    全程只在内存里保留 1~2 个分片的字符串，不会把整份上百 MB 读进内存。
    分两阶段：先把新分片写到新的“代号”下，全部成功才把主 key 指针切过去，最后才清旧代号分片；
    这样中途失败/被打断时，原来已存好的分片仍然完整可用。 */
+/* 同一个 key 的大文件写入必须排队：两次导入同时写同一个工具时，
+   后完成的旧任务会把新任务写好的分片清掉，结果指针还在、分片变成 0/N。
+   这里按 key 串行执行，后一次导入等前一次结束后再完整覆盖。 */
+var _bigQueue=Object.create(null);
 function cdbPutBigFile(key,file,onProgress){
+  var prev=_bigQueue[key]||Promise.resolve(true);
+  var run=function(){ return cdbPutBigFileNow(key,file,onProgress); };
+  var p=prev.catch(function(){}).then(run);
+  var tail=p.catch(function(){});
+  _bigQueue[key]=tail;
+  tail.then(function(){ if(_bigQueue[key]===tail) delete _bigQueue[key]; });
+  return p;
+}
+function cdbPutBigFileNow(key,file,onProgress){
   return cdb().then(function(db){
     return new Promise(function(res){
       var gen=hbNewGen(),np=hbPartPrefix(key,gen);
@@ -5002,6 +5015,8 @@ function doImport(){
     if(r.stream&&mode==="embed"){
       var sexist=DB.items.find(function(x){return x.name===r.name&&x.size===r.size&&x.type==="embed"});
       if(sexist){
+        /* 同一批里选了重复文件：只保留一个写入任务，避免两次写入同一 key 互相清理分片 */
+        if(streamJobs.some(function(j){return j.id===sexist.id}))return;
         /* 同名同大小已存在：复用原卡片，正文用流式方式重写（旧正文可能缺/不完整） */
         sexist.html="";sexist._missing=0;
         streamJobs.push({id:sexist.id,file:r.file,name:r.name});
