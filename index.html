@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1235a-->
+<!--hb:build-b1236a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1235a",VER_LABEL="4.6";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1236a",VER_LABEL="4.7";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -1865,6 +1865,7 @@ var HB_PART_SIZE=512*1024;        // 每片 512KB
 var HB_PARTS_PER_TX=8;            // 每个事务最多写 8 片（约 4MB），避免单事务过大
 var HB_PART_META="__hbParts";     // 指针对象里的片数标记
 var HB_PART_SEP="#hbpart#";
+var HB_BLOB_OPEN=8*1024*1024;     // 超过 8MB 的 HTML 用 Blob URL 打开（srcdoc 塞超大字符串会让 iOS WebKit 崩溃）
 function hbIsMeta(v){ return v&&typeof v==="object"&&v[HB_PART_META]>0; }
 function hbPartKey(k,i){ return k+HB_PART_SEP+i; }
 /* 一个小事务写一批条目；cleanParts=true 时先清掉这些 key 的残留分片
@@ -1987,6 +1988,38 @@ function cdbGet(key){
         tx2.oncomplete=function(){ res(fail?null:parts.join("")) };
         tx2.onerror=function(){ res(null) };
         tx2.onabort=function(){ res(null) };
+      };
+      q.onerror=function(){res(null)};
+    }catch(e){res(null)}
+  })}).catch(function(){return null});
+}
+/* 大内容专用：直接把主 key / 分片读成 Blob URL，不做整串拼接（省一半内存） */
+function cdbGetBlobUrl(key){
+  return cdb().then(function(db){ return new Promise(function(res){
+    try{
+      var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),q=st.get(key);
+      q.onsuccess=function(){
+        var v=q.result;
+        if(v==null){res(null);return}
+        if(!hbIsMeta(v)){
+          try{ res(URL.createObjectURL(new Blob([v],{type:"text/html"}))) }catch(e){ res(null) }
+          return;
+        }
+        var n=v[HB_PART_META],parts=new Array(n),fail=false;
+        var tx2=db.transaction(CDB_STORE,"readonly"),st2=tx2.objectStore(CDB_STORE);
+        for(var i=0;i<n;i++){
+          (function(i){
+            var qq=st2.get(hbPartKey(key,i));
+            qq.onsuccess=function(){ parts[i]=qq.result==null?"":qq.result };
+            qq.onerror=function(){ fail=true };
+          })(i);
+        }
+        tx2.oncomplete=function(){
+          if(fail){res(null);return}
+          try{ res(URL.createObjectURL(new Blob(parts,{type:"text/html"}))) }catch(e){ res(null) }
+        };
+        tx2.onerror=function(){res(null)};
+        tx2.onabort=function(){res(null)};
       };
       q.onerror=function(){res(null)};
     }catch(e){res(null)}
@@ -2964,12 +2997,24 @@ function render(){
 }
 
 /* ---------------------- 打开 / 关闭 ---------------------- */
-var currentId=null, currentUrl=null;
+var currentId=null, currentUrl=null, frameBlobUrls={};
 var nestedItem=null, curBundle=null;
 // 优先用 srcdoc 直接注入内容——不依赖 blob: 地址，App 内置浏览器/iOS 预览也能显示
 function loadFrame(it){
   var f=$("#frame");
   f.setAttribute("sandbox","allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-downloads allow-pointer-lock allow-orientation-lock allow-presentation allow-top-navigation-by-user-activation");
+  if(it.type==="embed"&&it.html&&it.html.length>HB_BLOB_OPEN){
+    /* 大文件：转成 Blob URL 打开，避免把上百 MB 字符串塞进 srcdoc 让 WebKit 崩掉 */
+    try{
+      if(frameBlobUrls[it.id]){ try{URL.revokeObjectURL(frameBlobUrls[it.id])}catch(e){} }
+      frameBlobUrls[it.id]=URL.createObjectURL(new Blob([it.html],{type:"text/html"}));
+    }catch(e){}
+  }
+  if(it.type==="embed"&&frameBlobUrls[it.id]){
+    f.removeAttribute("srcdoc");
+    f.src=frameBlobUrls[it.id];
+    return true;
+  }
   if(it.type==="embed"&&it.html){
     f.removeAttribute("src");
     try{ f.srcdoc=it.html }catch(e){ f.srcdoc=it.html }
@@ -3010,6 +3055,15 @@ function openItem(id){
   if(it.type==="embed"&&!it.html){
     if(it._loading)return;
     it._loading=1;
+    if((it.size||0)>HB_BLOB_OPEN){
+      /* 超大工具：直接读成 Blob URL，不走字符串拼接 / srcdoc，避免 iOS 内存崩溃 */
+      cdbGetBlobUrl(it.id).then(function(u){
+        it._loading=0;
+        if(!u){it._missing=1;toast("这个工具的内容读不出来了，建议重新导入一次",2600);return}
+        it._missing=0;frameBlobUrls[it.id]=u;openItem(id);
+      });
+      return;
+    }
     ensureContent(it).then(function(ok){
       it._loading=0;
       if(!ok){it._missing=1;toast("这个工具的内容读不出来了，建议重新导入一次",2600);return}
@@ -3117,6 +3171,9 @@ function closeViewer(skipHistory){
   var f=$("#frame");
   f.removeAttribute("srcdoc");
   f.src="about:blank";
+  [currentId,nestedItem&&nestedItem.id].forEach(function(_id){
+    if(_id&&frameBlobUrls[_id]){ try{URL.revokeObjectURL(frameBlobUrls[_id])}catch(e){} delete frameBlobUrls[_id]; }
+  });
   $("#viewer").classList.remove("on");
   $("#vbar").style.display="none";
   if($("#btnVStar"))$("#btnVStar").style.display="none";
@@ -7883,7 +7940,13 @@ setTimeout(function(){
 // 从 hash 恢复（刷新时保留当前工具）
 if(location.hash.indexOf("#tool=")===0){
   var id=decodeURIComponent(location.hash.slice(6));
-  if(DB.items.some(function(x){return x.id===id})) openItem(id);
+  var _hit=DB.items.find(function(x){return x.id===id});
+  if(_hit&&!(_hit.type==="embed"&&(_hit.size||0)>HB_BLOB_OPEN)){
+    openItem(id);
+  }else if(_hit){
+    /* 超大工具不随刷新自动打开：否则一次崩溃后每次刷新又自动打开，陷入崩溃循环 */
+    try{history.replaceState(null,"",location.pathname+location.search)}catch(e){location.hash=""}
+  }
 }
 
 // 数据版本变化时提示

@@ -27,7 +27,16 @@
   var logEl=document.getElementById('log'), goBtn=document.getElementById('go'), lines=[];
   function say(s){ lines.push(s); logEl.innerHTML=lines.join('<br>'); }
   function target(){ return '/index.html?fresh=' + Date.now(); }
-  window.openBox=function(){ location.replace(target()); };
+  function inFrame(){ try{ return window.top!==window }catch(e){ return true } }
+  window.openBox=function(){
+    var t=target();
+    /* 在收纳盒查看器（iframe）里打开时，清理完要跳出到顶层打开最新版，否则只会在盒子里套一层 */
+    if(inFrame()){
+      try{ window.top.location.replace(t); return }catch(e){}
+      try{ (window.top||window).location.href=t; return }catch(e){}
+    }
+    location.replace(t);
+  };
   (async function(){
     // 1) 直接注销本设备上所有 Service Worker —— 回到 4.1 那种「无 SW 缓存 interception」的干净状态。
     //    4.1 之所以每次更新都正常，正是因为当时 SW 没真正生效、页面每次都实打实走网络拿最新文件。
@@ -51,9 +60,15 @@
       }
     }catch(e){ say('· 跳过缓存清理（不影响打开）'); }
 
-    say('✓ 完成，正在打开最新版收纳盒……');
     goBtn.style.display='inline-block';
-    setTimeout(window.openBox, 1500);
+    if(inFrame()){
+      /* 在收纳盒内嵌打开时不要自动跳（会变成盒中盒），让用户点一下按钮跳到顶层 */
+      goBtn.textContent='点此打开最新版收纳盒';
+      say('✓ 清理完成，点下面按钮打开最新版收纳盒');
+    }else{
+      say('✓ 完成，正在打开最新版收纳盒……');
+      setTimeout(window.openBox, 1500);
+    }
   })();
 })();
 </script>
