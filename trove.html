@@ -411,6 +411,10 @@ body:has(.mask.show) .fab{display:none}
 .alt-list{border-left:2px dashed var(--border-strong);padding-left:10px;margin-left:4px}
 .alt-row{display:flex;align-items:center;gap:8px;margin-bottom:7px}
 .alt-no{flex:none;width:20px;height:20px;border-radius:50%;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+/* 备用网址序号按该网址的检测状态着色：绿=可访问 / 红=失效 / 黄=检测中 / 灰=未检测 */
+.alt-no.ok{background:var(--success-soft);color:var(--success)}
+.alt-no.error{background:var(--danger-soft);color:var(--danger)}
+.alt-no.checking{background:var(--warning-soft);color:var(--warning)}
 .alt-input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);outline:none;font-size:16px;color:var(--text)}
 .alt-input:focus{border-color:var(--primary);background:var(--surface)}
 .alt-del{flex:none;width:26px;height:26px;border:none;background:transparent;color:var(--text-3);font-size:18px;line-height:1;cursor:pointer;border-radius:7px}
@@ -554,7 +558,7 @@ body:has(.mask.show) .fab{display:none}
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">1.4</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">1.5</span></h1></div>
     </div>
     <div class="header-actions">
       <button class="icon-btn" id="themeBtn" title="切换深色/浅色主题"></button>
@@ -1260,9 +1264,12 @@ async function checkOne(id){
   var s=state.sites.find(function(x){return x.id===id});if(!s)return;
   setStatus(id,'checking',false);
   var urls=siteUrls(s),ok=false,anyUnknown=false;
+  if(!s.urlStatus)s.urlStatus={};
+  // 逐个记录网址状态，供备用网址序号着色；全部探测完再定整卡状态
   for(var i=0;i<urls.length;i++){
-    var r=await ping(urls[i]);
-    if(r===true){ok=true;s.activeUrl=urls[i];break}
+    var r=await ping(urls[i]),k=urlKey(urls[i]);
+    s.urlStatus[k]=(r===true?'ok':(r==='unknown'?'unchecked':'error'));
+    if(r===true){if(!ok){ok=true;s.activeUrl=urls[i]}}
     if(r==='unknown')anyUnknown=true;
   }
   if(ok){setStatus(id,'ok',true)}
@@ -1472,8 +1479,13 @@ function syncAltTextarea(){
 function renderAltList(){
   var box=document.getElementById('altList');if(!box)return;
   var lines=altLines();if(!lines.length)lines=[''];
+  var curId=document.getElementById('fId').value;
+  var site=curId?state.sites.find(function(x){return x.id===curId}):null;
+  var TXT={ok:'可访问（绿色）',error:'失效（红色）',checking:'检测中（黄色）',unchecked:'未检测（灰色）'};
   box.innerHTML=lines.map(function(u,i){
-    return '<div class="alt-row"><span class="alt-no">'+(i+1)+'</span><input class="alt-input" type="text" inputmode="url" autocomplete="off" value="'+esc(u)+'" placeholder="第 '+(i+1)+' 个备用网址（选填）"><button type="button" class="alt-del" data-i="'+i+'" title="删除这一行">×</button></div>';
+    var k=urlKey(u),st=site&&site.urlStatus&&site.urlStatus[k]?site.urlStatus[k]:'unchecked';
+    if(!TXT[st])st='unchecked';
+    return '<div class="alt-row"><span class="alt-no '+st+'" title="'+TXT[st]+'">'+(i+1)+'</span><input class="alt-input" type="text" inputmode="url" autocomplete="off" value="'+esc(u)+'" placeholder="第 '+(i+1)+' 个备用网址（选填）"><button type="button" class="alt-del" data-i="'+i+'" title="删除这一行">×</button></div>';
   }).join('');
   box.querySelectorAll('.alt-input').forEach(function(inp){inp.addEventListener('input',syncAltTextarea)});
   box.querySelectorAll('.alt-del').forEach(function(b){b.onclick=function(){
@@ -1939,10 +1951,18 @@ function openBest(site){
     var picked=res[0];
     if(!picked){for(var i=1;i<res.length;i++){if(res[i]){picked=res[i];break}}}
     var usedAlt=!!picked&&picked!==urls[0];
+    if(!site.urlStatus)site.urlStatus={};
+    res.forEach(function(u,i){
+      var k=urlKey(urls[i]);
+      if(u)site.urlStatus[k]='ok';
+      else if(!site.urlStatus[k])site.urlStatus[k]='error';
+    });
     if(!picked)picked=urls[0];
     if(w&&!w.closed){try{w.location.href=picked;w.opener=null;}catch(e){try{w.location=picked}catch(e2){window.location.href=picked}}}
     else{window.location.href=picked}
-    if(usedAlt){site.activeUrl=picked;save();toast('主网址打不开，已切换备用网址打开','success')}
+    if(usedAlt){site.activeUrl=picked}
+    save();
+    if(usedAlt)toast('主网址打不开，已切换备用网址打开','success')
   });
 }
 /* ============ 自定义顺序：把新的可见顺序写回 state.sites（保留不可见项原位置） ============ */
