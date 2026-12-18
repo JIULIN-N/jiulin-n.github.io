@@ -19,11 +19,13 @@
   <h1>正在清理旧缓存</h1>
   <p>请稍候，这一步只需几秒，不会删除你的工具数据。</p>
   <div class="log" id="log">准备中……</div>
-  <a id="go" class="btn" style="display:none" href="/fix.html?top=1" target="_top">继续清理并打开最新版</a>
+  <a id="go" class="btn" style="display:none" href="javascript:void(0)">继续清理并打开最新版</a>
   <p class="warn">⚠️ 别点“清除网站数据”，那会删掉工具。</p>
 </div>
 <script>
 (function(){
+  /* 抹掉 fix.html?v=... 之类的临时参数，避免它随着历史记录被带走 */
+  try{ history.replaceState(null,'',location.pathname) }catch(e){}
   var logEl=document.getElementById('log'), goA=document.getElementById('go'), lines=[];
   function say(s){ lines.push(s); logEl.innerHTML=lines.join('<br>'); }
   function target(){ return '/index.html?fresh=' + Date.now(); }
@@ -65,16 +67,26 @@
     }catch(e){}
 
     if(inFrame()){
-      goA.href=target(); goA.removeAttribute('target');
+      goA.removeAttribute('href');
       goA.textContent='点此打开最新版收纳盒';
       goA.style.display='inline-block';
-      say('✓ 清理完成。如果上面的按钮点了没反应，请把收纳盒（主屏图标）上滑彻底关掉再重开');
+      goA.onclick=function(ev){
+        try{ ev.preventDefault(); }catch(e){}
+        var t=target(),moved=false;
+        /* 优先拿最顶层（真正的收纳盒本体）去 replace；被沙盒拦住时退回在当前框内 replace。
+           全程用 replace 不用 href/href 跳转：不往浏览历史里额外塞 fix 页，之后返回/崩溃恢复不会再回到清理页。 */
+        try{ if(window.top&&window.top!==window){ window.top.location.replace(t); moved=true; } }catch(e){}
+        if(!moved){ try{ location.replace(t); }catch(e){} }
+        return false;
+      };
+      say('✓ 清理完成。如果按钮点了没反应/找不到收纳盒，请把收纳盒（主屏图标）上滑彻底关掉再重开');
     }else{
       say('✓ 完成，正在打开最新版收纳盒……');
-      goA.href=target(); goA.removeAttribute('target');
+      goA.removeAttribute('href');
       goA.textContent='打开最新版收纳盒';
       goA.style.display='inline-block';
-      setTimeout(function(){ location.replace(target()); }, 1500);
+      goA.onclick=function(ev){ try{ ev.preventDefault(); }catch(e){} location.replace(target()); return false; };
+      setTimeout(function(){ try{ location.replace(target()); }catch(e){} }, 1200);
     }
   })();
 })();
