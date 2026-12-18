@@ -29,15 +29,16 @@
   function target(){ return '/index.html?fresh=' + Date.now(); }
   window.openBox=function(){ location.replace(target()); };
   (async function(){
-    // 1) 用 updateViaCache:'none' 强制重新注册线上 sw.js 并立即检查更新，
-    //    吃到最新"回退版" SW（它不再接管 index.html，激活时会删除旧的页面缓存）。
+    // 1) 直接注销本设备上所有 Service Worker —— 回到 4.1 那种「无 SW 缓存 interception」的干净状态。
+    //    4.1 之所以每次更新都正常，正是因为当时 SW 没真正生效、页面每次都实打实走网络拿最新文件。
+    //    这里把旧的「缓存优先」SW 彻底赶走，是根治版本卡住的关键。
     try{
       if('serviceWorker' in navigator){
-        var reg=await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none',scope:'/'});
-        try{ await reg.update(); }catch(e){}
-        say('✓ 已更新后台程序');
+        var regs=await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(function(r){ return r.unregister(); }));
+        say('✓ 已注销旧后台程序（'+regs.length+' 个）');
       }
-    }catch(e){ say('· 跳过后台程序更新（不影响清理）'); }
+    }catch(e){ say('· 注销后台程序时出错（不影响后续）'); }
 
     // 2) 只删收纳盒自己遗留的页面缓存（htmlbox-*），
     //    绝不碰 preview.html 的 reeden-* 缓存，也不碰 IndexedDB 里的工具数据。
