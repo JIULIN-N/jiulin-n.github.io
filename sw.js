@@ -16,39 +16,11 @@
 // 之后保持版本号不变，当前缓存跨版本保留，由 fetch 阶段后台更新内容。
 const HTML_CACHE = 'reeden-html-v65';
 
-// ===== 收纳盒（index.html / 根路径）缓存优先 · 独立命名空间 =====
-// 只接管 scope 直属的 '/' 与 '/index.html'，用独立缓存 htmlbox-shell-v1；
-// 与主题预览器的 reeden-* 缓存完全隔离，activate 的清理逻辑也不会碰它。
-// 收纳盒页面自带构建号检测（fetch location.href 比对 hb:build-），负责提示用户刷新；
-// 版本检测的 fetch 不是 navigate 请求，不受本缓存逻辑拦截，仍直连网络拿最新版。
-const HB_CACHE = 'htmlbox-shell-v1';
-function isHbShell(p) {
-  let scopePath = '/';
-  try { scopePath = new URL(self.registration.scope).pathname || '/'; } catch (err) {}
-  if (!scopePath.endsWith('/')) scopePath += '/';
-  return (p === scopePath || p === scopePath + 'index.html');
-}
-
-// 收纳盒后台更新：节流(6小时) + 延迟(3秒) + 超时(8秒) + 普通fetch(允许HTTP缓存/304)。
-// 目的：慢网下绝不在导航关键期发起强制全量下载，避免「一直在加载」。
-let _hbLastBg = 0;
-function hbScheduleUpdate(target, cache) {
-  const now = Date.now();
-  if (now - _hbLastBg < 6 * 60 * 60 * 1000) return;   // 6小时内已更新过就不再下载
-  _hbLastBg = now;
-  setTimeout(function () {
-    hbFetchTimeout(target, 8000).then(function (net) {
-      if (net && net.ok) { try { cache.put(target, net.clone()); } catch (err) {} }
-    }).catch(function () {});
-  }, 3000);
-}
-function hbFetchTimeout(req, ms) {
-  let ctl = null, tid = null;
-  try { ctl = new AbortController(); tid = setTimeout(function () { ctl.abort(); }, ms); } catch (err) {}
-  return fetch(req, ctl ? { signal: ctl.signal } : undefined)
-    .then(function (r) { if (tid) clearTimeout(tid); return r; })
-    .catch(function (e) { if (tid) clearTimeout(tid); return null; });
-}
+// 【收纳盒 index.html：不走 SW 缓存】曾加过缓存优先，结果反复出问题：
+// 更新传不进来（永远卡旧版）、慢网转圈、白屏。现已回退——index.html 完全走浏览器
+// 默认缓存（HTTP ETag + max-age=600，10 分钟自动过期更新，强制刷新可立即拿新版），
+// SW 只保留原作者对 preview.html 的缓存逻辑。下面 activate 会顺手删掉历史遗留的
+// htmlbox-shell-v1 缓存，避免旧设备里残留的页面副本继续捣乱。
 
 // install 阶段：先接管页面，字体按需加载（用户选中时 fetch）；不做全量预缓存，
 // 避免首屏一次性下载多个字体拖慢打开速度。汇文较大，activate 后再后台预缓存。
@@ -62,6 +34,9 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   try {
     const oldKeys = await caches.keys();
     for (const k of oldKeys) if (k.indexOf('reeden-html-v') === 0 && k !== HTML_CACHE) await caches.delete(k);
+    // 【一次性清理】删掉历史版本给收纳盒建的页面缓存——它导致 index.html 永远卡在旧版。
+    // 删掉后收纳盒走浏览器默认缓存，更新即可正常生效。
+    for (const k of oldKeys) if (k.indexOf('htmlbox-shell-') === 0) await caches.delete(k);
     // 清掉旧版本残留的字体缓存，释放磁盘
     const fk = await caches.keys();
     for (const k of fk) if (k.indexOf('reeden-fonts-') === 0) await caches.delete(k);
@@ -95,27 +70,7 @@ self.addEventListener('fetch', e => {
   if (req.mode === 'navigate') {
     const p = new URL(req.url).pathname;
 
-    // ===== 收纳盒：'/' 与 '/index.html' 缓存优先秒开，后台静默更新 =====
-    // 独立缓存，不提示（收纳盒页面自带构建号检测负责提示刷新）；
-    // 其他路径（preview.html、font.html、star.html 等）一律不受影响。
-    if (isHbShell(p)) {
-      const target = req;
-      e.respondWith((async () => {
-        const cache = await caches.open(HB_CACHE);
-        const hit = await cache.match(target);
-        if (hit) {
-          // 有缓存：立即返回秒开。后台更新走节流+延迟+超时，绝不在导航期强制全量下载。
-          hbScheduleUpdate(target, cache);
-          return hit;
-        }
-        // 首次无缓存：普通 fetch（允许 HTTP 缓存/304，不强制 reload），带超时兜底。
-        const net = await hbFetchTimeout(target, 8000);
-        if (net && net.ok) { try { await cache.put(target, net.clone()); } catch (err) {} }
-        return net || Response.error();
-      })());
-      return;
-    }
-
+    // 【收纳盒 index.html / '/' 不接管】直接落到下面的 return，走浏览器默认缓存。
     // 计算本应用 scope 的根路径（通常 '/'）；只认 scope 直属的 preview.html
     let scopePath = '/';
     try { scopePath = new URL(self.registration.scope).pathname || '/'; } catch (err) {}
