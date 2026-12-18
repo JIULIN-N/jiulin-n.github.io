@@ -280,9 +280,11 @@ body:has(.mask.show) .fab{display:none}
 .card-title:hover{color:var(--primary);text-decoration:underline}
 .card-url{font-size:12px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
 .alt-badge{margin-left:6px;font-size:10px;color:var(--primary);background:var(--primary-soft);border-radius:999px;padding:1px 6px;vertical-align:middle;white-space:nowrap}
+.alt-badge[data-act="edit"]{cursor:pointer}
+.alt-badge[data-act="edit"]:hover{background:var(--primary);color:#fff;text-decoration:none}
 .card-actions{display:flex;gap:3px;opacity:1;align-items:center}
-.card-actions [data-act="edit"],.card-actions [data-act="del"],.card-actions [data-act="up"],.card-actions [data-act="down"]{display:none}
-.batch .card-actions [data-act="edit"],.batch .card-actions [data-act="del"],.batch .card-actions [data-act="up"],.batch .card-actions [data-act="down"]{display:flex}
+.card-actions [data-act="del"],.card-actions [data-act="up"],.card-actions [data-act="down"]{display:none}
+.batch .card-actions [data-act="del"],.batch .card-actions [data-act="up"],.batch .card-actions [data-act="down"]{display:flex}
 .mini-btn{min-width:29px;height:29px;padding:0 5px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--text-3);transition:.12s;font-size:11px}
 .mini-btn:hover{background:var(--surface-2);color:var(--primary)}
 .mini-btn.del:hover{background:var(--danger-soft);color:var(--danger)}
@@ -558,7 +560,7 @@ body:has(.mask.show) .fab{display:none}
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">1.5</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">1.6</span></h1></div>
     </div>
     <div class="header-actions">
       <button class="icon-btn" id="themeBtn" title="切换深色/浅色主题"></button>
@@ -1152,7 +1154,7 @@ function render(){
     var tags=(s.tags||[]).map(function(t){return '<span class="card-tag" data-tag="'+esc(t)+'">#'+esc(t)+'</span>'}).join('');
     return '<div class="card'+(sel?' selected':'')+'" data-id="'+s.id+'" data-status="'+st+'"'+(state.ui.batch?' draggable="true"':'')+' title="'+STATUS_TEXT[st]+'（左侧色条：绿=可访问 / 红=失效 / 黄=检测中 / 灰=未检测）">'+
       '<div class="card-top"><span class="cbx'+(sel?' on':'')+'">✓</span>'+
-        '<div class="card-title-wrap"><a class="card-title" href="'+esc(normalizeUrl(s.url))+'" target="_blank" rel="noopener noreferrer" title="点击在浏览器中打开">'+esc(s.name)+'</a><div class="card-url">'+esc(domain)+((s.altUrls||[]).length?'<span class="alt-badge" title="备用网址：'+esc(s.altUrls.join(' / '))+'">+'+s.altUrls.length+' 备用</span>':'')+'</div></div>'+
+        '<div class="card-title-wrap"><a class="card-title" href="'+esc(normalizeUrl(s.url))+'" target="_blank" rel="noopener noreferrer" title="点击在浏览器中打开">'+esc(s.name)+'</a><div class="card-url">'+esc(domain)+((s.altUrls||[]).length?'<span class="alt-badge" data-act="edit" title="点击查看备用网址及状态：'+esc(s.altUrls.join(' / '))+'">+'+s.altUrls.length+' 备用</span>':'')+'</div></div>'+
         '<div class="card-actions">'+
           '<button class="mini-btn" data-act="check" title="检测是否可访问"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></button>'+
           '<button class="mini-btn" data-act="edit" title="编辑"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button>'+
@@ -2168,10 +2170,10 @@ document.getElementById('grid').addEventListener('click',function(e){
     var act=btn.getAttribute('data-act');
     if(act==='check'){checkOne(id);return}
     if(act==='copy'){var cs=state.sites.find(function(x){return x.id===id});if(cs)copySiteUrl(cs);return}
+    if(act==='edit'){openEdit(id);return}
     if(!state.ui.batch)return;
     if(act==='up'){moveCard(id,-1);return}
     if(act==='down'){moveCard(id,1);return}
-    if(act==='edit'){openEdit(id);return}
     if(act==='del'){
       var s=state.sites.find(function(x){return x.id===id});
       if(confirm('确定删除「'+(s?s.name:'该网站')+'」吗？')){
