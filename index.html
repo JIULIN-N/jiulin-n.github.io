@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1237a-->
+<!--hb:build-b1238a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1237a",VER_LABEL="4.8";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1238a",VER_LABEL="4.9";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -2076,8 +2076,8 @@ function ensureContent(it){
   if(!it||it.type!=="embed")return Promise.resolve(true);
   if(it.html)return Promise.resolve(true);
   return cdbGet(it.id).then(function(v){
-    if(v!=null&&!it.html)it.html=v;
-    return !!it.html;
+    if(typeof v==="string"&&!it.html)it.html=v;
+    return typeof it.html==="string"&&!!it.html;
   });
 }
 function innerOwnerOf(id){
@@ -2094,8 +2094,8 @@ function ensureInnerContent(it){
   var b=innerOwnerOf(it.id)||(typeof curBundle!=="undefined"?curBundle:null);
   if(!b)return Promise.resolve(false);
   return cdbGet(innerKey(b.id,it.id)).then(function(v){
-    if(v!=null&&!it.html)it.html=v;
-    return !!it.html;
+    if(typeof v==="string"&&!it.html)it.html=v;
+    return typeof it.html==="string"&&!!it.html;
   });
 }
 /* 导出 / 打包 / 查重前：把全部正文读回内存（这些操作本来就要全量内容） */
@@ -3058,7 +3058,7 @@ function openItem(id){
   var it=DB.items.find(function(x){return x.id===id});
   if(!it){toast("找不到这个工具");return}
   /* 正文按需读取：先取回这一条的内容，再进查看器 */
-  if(it.type==="embed"&&!it.html){
+  if(it.type==="embed"&&!it.html&&!frameBlobUrls[it.id]){
     if(it._loading)return;
     it._loading=1;
     if((it.size||0)>HB_BLOB_OPEN){
