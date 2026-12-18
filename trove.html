@@ -407,6 +407,14 @@ body:has(.mask.show) .fab{display:none}
 .url-dup-tip .clean{display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:11px;font-weight:700;line-height:1.7;cursor:pointer;vertical-align:middle;-webkit-appearance:none;appearance:none}
 .url-dup-tip .clean:active{opacity:.65}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* 备用网址逐行独立输入：编号 + 虚线连接 + 删除，避免长网址混在一起 */
+.alt-list{border-left:2px dashed var(--border-strong);padding-left:10px;margin-left:4px}
+.alt-row{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.alt-no{flex:none;width:20px;height:20px;border-radius:50%;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.alt-input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);outline:none;font-size:16px;color:var(--text)}
+.alt-input:focus{border-color:var(--primary);background:var(--surface)}
+.alt-del{flex:none;width:26px;height:26px;border:none;background:transparent;color:var(--text-3);font-size:18px;line-height:1;cursor:pointer;border-radius:7px}
+.alt-del:hover{background:var(--danger-soft);color:var(--danger)}
 .modal-foot{display:flex;justify-content:flex-end;gap:9px;margin-top:22px;padding-top:18px;border-top:1px solid var(--border)}
 .opt-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border);gap:12px}
 .opt-row:last-of-type{border-bottom:none}
@@ -546,7 +554,7 @@ body:has(.mask.show) .fab{display:none}
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">1.3</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">1.4</span></h1></div>
     </div>
     <div class="header-actions">
       <button class="icon-btn" id="themeBtn" title="切换深色/浅色主题"></button>
@@ -680,7 +688,11 @@ body:has(.mask.show) .fab{display:none}
       <input type="hidden" id="fId">
       <div class="field"><label>网站名称 *</label><input id="fName" required maxlength="60" placeholder="例如：MDN Web Docs"></div>
       <div class="field"><label>网址 *（输入即自动查重）</label><input id="fUrl" required placeholder="例如：developer.mozilla.org"><div class="url-dup-tip" id="urlDupTip"></div></div>
-      <div class="field"><label>备用网址（选填，每行一个，主网址打不开时自动切换）</label><textarea id="fAltUrls" style="min-height:58px" placeholder="每行填一个备用网址，例如：&#10;https://mirror.example.com"></textarea></div>
+      <div class="field"><label>备用网址（选填，主网址打不开时自动切换）</label>
+        <div class="alt-list" id="altList"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="altAdd">+ 添加备用网址</button>
+        <textarea id="fAltUrls" style="display:none"></textarea>
+      </div>
       <div class="field-row">
         <div class="field"><label>分类</label><input id="fCat" placeholder="例如：工作 / 学习" autocomplete="off"><button type="button" class="cat-pick-toggle" id="catPickToggle">▾ 选择分类</button><div class="cat-pick" id="catPick"></div></div>
         <div class="field"><label>标签（逗号分隔）</label><input id="fTags" placeholder="文档, 前端"></div>
@@ -1123,6 +1135,7 @@ function render(){
   document.getElementById('drawerMask').classList.toggle('show',state.ui.sidebar&&window.innerWidth<=860);
   placeFab();
 
+  try{document.querySelectorAll('body>.drag-ghost').forEach(function(g){g.remove()});if(touchDrag)clearTouchDrag()}catch(e){}
   var arr=filtered();
   document.getElementById('countText').textContent='共 '+arr.length+' 条';
   if(!arr.length){
@@ -1308,6 +1321,7 @@ function openEdit(id){
   document.getElementById('fName').value=s?s.name:'';
   document.getElementById('fUrl').value=s?s.url:'';
   document.getElementById('fAltUrls').value=s&&s.altUrls?s.altUrls.join('\n'):'';
+  renderAltList();
   document.getElementById('fCat').value=s?(s.category||''):'';
   document.getElementById('fTags').value=s?(s.tags||[]).join(', '):'';
   document.getElementById('fNote').value=s?(s.note||''):'';
@@ -1442,8 +1456,40 @@ function checkUrlDuplicate(){
     tip.textContent='✓ 未发现重复网址，可以继续填写';
   }
 }
-var _dupTimer=null;
+
 function checkUrlDuplicateLazy(){clearTimeout(_dupTimer);_dupTimer=setTimeout(checkUrlDuplicate,120)}
+/* 备用网址逐行编辑：编号、分隔线与删除按钮；隐藏 textarea 仍作为数据入口 */
+function altLines(){
+  var v=document.getElementById('fAltUrls').value;
+  var a=v.split(/\n+/);
+  return a.length?a:[''];
+}
+function syncAltTextarea(){
+  var vals=Array.prototype.map.call(document.querySelectorAll('#altList .alt-input'),function(i){return i.value.trim()});
+  document.getElementById('fAltUrls').value=vals.join('\n');
+  checkUrlDuplicateLazy();
+}
+function renderAltList(){
+  var box=document.getElementById('altList');if(!box)return;
+  var lines=altLines();if(!lines.length)lines=[''];
+  box.innerHTML=lines.map(function(u,i){
+    return '<div class="alt-row"><span class="alt-no">'+(i+1)+'</span><input class="alt-input" type="text" inputmode="url" autocomplete="off" value="'+esc(u)+'" placeholder="第 '+(i+1)+' 个备用网址（选填）"><button type="button" class="alt-del" data-i="'+i+'" title="删除这一行">×</button></div>';
+  }).join('');
+  box.querySelectorAll('.alt-input').forEach(function(inp){inp.addEventListener('input',syncAltTextarea)});
+  box.querySelectorAll('.alt-del').forEach(function(b){b.onclick=function(){
+    var vals=Array.prototype.map.call(box.querySelectorAll('.alt-input'),function(i){return i.value.trim()});
+    vals.splice(parseInt(this.getAttribute('data-i'),10),1);
+    document.getElementById('fAltUrls').value=vals.join('\n');
+    renderAltList();checkUrlDuplicate();
+  }});
+}
+document.getElementById('altAdd').onclick=function(){
+  var vals=Array.prototype.map.call(document.querySelectorAll('#altList .alt-input'),function(i){return i.value.trim()});
+  vals.push('');
+  document.getElementById('fAltUrls').value=vals.join('\n');
+  renderAltList();
+  var rows=document.querySelectorAll('#altList .alt-input');if(rows.length)rows[rows.length-1].focus();
+};
 document.getElementById('fUrl').addEventListener('input',checkUrlDuplicateLazy);
 document.getElementById('fUrl').addEventListener('blur',checkUrlDuplicate);
 document.getElementById('fAltUrls').addEventListener('input',checkUrlDuplicateLazy);
@@ -2019,6 +2065,14 @@ gridEl.addEventListener('dragend',function(){
 });
 /* 移动端：长按 450ms 后拖动（HTML5 拖放在 iOS Safari 不可用） */
 var touchDrag=null;
+function clearTouchDrag(){
+  if(!touchDrag)return;
+  try{clearTimeout(touchDrag.timer)}catch(e){}
+  try{if(touchDrag.ghost&&touchDrag.ghost.parentNode)touchDrag.ghost.parentNode.removeChild(touchDrag.ghost)}catch(e){}
+  try{if(touchDrag.card)touchDrag.card.classList.remove('drag-src')}catch(e){}
+  try{clearDropMarks()}catch(e){}
+  touchDrag=null;
+}
 function touchPt(e){return e.touches[0]||e.changedTouches[0]}
 gridEl.addEventListener('touchstart',function(e){
   if(!state.ui.batch||e.touches.length!==1)return;
@@ -2026,6 +2080,7 @@ gridEl.addEventListener('touchstart',function(e){
   var card=e.target.closest('.card');
   if(!card)return;
   if(e.target.closest('[data-act],a,.cbx'))return;
+  if(touchDrag)clearTouchDrag();
   var id=card.getAttribute('data-id'),sx=p.clientX,sy=p.clientY;
   touchDrag={id:id,card:card,sx:sx,sy:sy,active:false,ghost:null,timer:null};
   touchDrag.timer=setTimeout(function(){
@@ -2034,9 +2089,10 @@ gridEl.addEventListener('touchstart',function(e){
     touchDrag.card.classList.add('drag-src');
     var g=touchDrag.card.cloneNode(true);
     g.classList.add('drag-ghost');
-    g.style.width=Math.min(220,touchDrag.card.offsetWidth)+'px';
+    g.style.width=Math.max(160,Math.min(220,touchDrag.card.offsetWidth||180))+'px';
     g.style.left=(sx-40)+'px';g.style.top=(sy-24)+'px';
     document.body.appendChild(g);touchDrag.ghost=g;
+    setTimeout(function(){if(g.parentNode&&(!touchDrag||touchDrag.ghost!==g))g.parentNode.removeChild(g)},6000);
     if(navigator.vibrate)navigator.vibrate(20);
   },450);
 },{passive:false});
@@ -2071,10 +2127,7 @@ function endTouchDrag(e){
     if(fallCol==null)fallCol=touchDrag.targetCol;
   }
   var did=touchDrag.id,after=touchDrag.after;
-  if(touchDrag.ghost)touchDrag.ghost.remove();
-  if(touchDrag.card)touchDrag.card.classList.remove('drag-src');
-  clearDropMarks();
-  touchDrag=null;
+  clearTouchDrag();
   if(target&&target.getAttribute('data-id')!==did){
     dragMove(did,target.getAttribute('data-id'),after,fallCol);
   }else if(isColumnView()&&fallCol!=null){
@@ -2082,9 +2135,10 @@ function endTouchDrag(e){
   }else{render()}
 }
 gridEl.addEventListener('touchend',endTouchDrag,{passive:false});
-gridEl.addEventListener('touchcancel',function(){
-  if(touchDrag){clearTimeout(touchDrag.timer);if(touchDrag.ghost)touchDrag.ghost.remove();if(touchDrag.card)touchDrag.card.classList.remove('drag-src');clearDropMarks();touchDrag=null}
-},{passive:false});
+gridEl.addEventListener('touchcancel',function(){clearTouchDrag()},{passive:false});
+/* 兜底：手指在网格外抬起或事件未冒泡到网格时，也要清掉拖拽残影 */
+document.addEventListener('touchend',function(e){if(touchDrag&&touchDrag.active)endTouchDrag(e)},{passive:false});
+document.addEventListener('touchcancel',function(){if(touchDrag)clearTouchDrag()},{passive:false});
 /* ============ 事件委托 ============ */
 document.getElementById('grid').addEventListener('click',function(e){
   var card=e.target.closest('.card');if(!card)return;
