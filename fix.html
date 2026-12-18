@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>清理并更新收纳盒</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#eceffb;color:#222;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center;padding:24px;box-sizing:border-box}
+  .card{max-width:440px;background:#fff;border-radius:16px;padding:28px;box-shadow:0 8px 30px rgba(0,0,0,.08)}
+  h1{font-size:18px;margin:0 0 14px}
+  p{font-size:14px;line-height:1.7;color:#555;margin:8px 0}
+  .log{color:#2a9d5b;font-size:13px;text-align:left;margin-top:14px}
+  button{background:#5a5fd8;color:#fff;border:0;border-radius:10px;padding:12px 20px;font-size:15px;margin-top:18px;cursor:pointer}
+  .warn{color:#c0392b;font-size:12px;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>正在清理旧缓存</h1>
+  <p>请稍候，这一步只需几秒，不会删除你的工具数据。</p>
+  <div class="log" id="log">准备中……</div>
+  <button id="go" style="display:none" onclick="openBox()">打开收纳盒</button>
+  <p class="warn">⚠️ 别点"清除网站数据"，那会删掉工具。</p>
+</div>
+<script>
+(function(){
+  var logEl=document.getElementById('log'), goBtn=document.getElementById('go'), lines=[];
+  function say(s){ lines.push(s); logEl.innerHTML=lines.join('<br>'); }
+  function target(){ return '/index.html?fresh=' + Date.now(); }
+  window.openBox=function(){ location.replace(target()); };
+  (async function(){
+    // 1) 用 updateViaCache:'none' 强制重新注册线上 sw.js 并立即检查更新，
+    //    吃到最新"回退版" SW（它不再接管 index.html，激活时会删除旧的页面缓存）。
+    try{
+      if('serviceWorker' in navigator){
+        var reg=await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none',scope:'/'});
+        try{ await reg.update(); }catch(e){}
+        say('✓ 已更新后台程序');
+      }
+    }catch(e){ say('· 跳过后台程序更新（不影响清理）'); }
+
+    // 2) 只删收纳盒自己遗留的页面缓存（htmlbox-*），
+    //    绝不碰 preview.html 的 reeden-* 缓存，也不碰 IndexedDB 里的工具数据。
+    try{
+      if(window.caches && caches.keys){
+        var keys=await caches.keys();
+        var del=keys.filter(function(k){ return k.indexOf('htmlbox')===0 || k.indexOf('hb-shell')===0; });
+        await Promise.all(del.map(function(k){ return caches.delete(k); }));
+        say('✓ 已清理旧版页面缓存'+(del.length?('（'+del.length+' 项）'):'（本就没有）'));
+      }
+    }catch(e){ say('· 跳过缓存清理（不影响打开）'); }
+
+    say('✓ 完成，正在打开最新版收纳盒……');
+    goBtn.style.display='inline-block';
+    setTimeout(window.openBox, 1500);
+  })();
+})();
+</script>
+</body>
+</html>
