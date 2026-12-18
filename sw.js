@@ -15,6 +15,20 @@
 // 旧版曾把 /index.html、/ 做 cache-first 缓存，用户改了 index 小工具却仍读到旧内容。
 // 之后保持版本号不变，当前缓存跨版本保留，由 fetch 阶段后台更新内容。
 const HTML_CACHE = 'reeden-html-v65';
+
+// ===== 收纳盒（index.html / 根路径）缓存优先 · 独立命名空间 =====
+// 只接管 scope 直属的 '/' 与 '/index.html'，用独立缓存 htmlbox-shell-v1；
+// 与主题预览器的 reeden-* 缓存完全隔离，activate 的清理逻辑也不会碰它。
+// 收纳盒页面自带构建号检测（fetch location.href 比对 hb:build-），负责提示用户刷新；
+// 版本检测的 fetch 不是 navigate 请求，不受本缓存逻辑拦截，仍直连网络拿最新版。
+const HB_CACHE = 'htmlbox-shell-v1';
+function isHbShell(p) {
+  let scopePath = '/';
+  try { scopePath = new URL(self.registration.scope).pathname || '/'; } catch (err) {}
+  if (!scopePath.endsWith('/')) scopePath += '/';
+  return (p === scopePath || p === scopePath + 'index.html');
+}
+
 // install 阶段：先接管页面，字体按需加载（用户选中时 fetch）；不做全量预缓存，
 // 避免首屏一次性下载多个字体拖慢打开速度。汇文较大，activate 后再后台预缓存。
 self.addEventListener('install', e => { self.skipWaiting(); });
@@ -32,7 +46,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
     for (const k of fk) if (k.indexOf('reeden-fonts-') === 0) await caches.delete(k);
     // 【防 index 被劫持】把本应用缓存里任何「非 preview.html」的页面条目删掉：
     // 旧版 SW 曾把 /index.html、/ 存进缓存，导致用户的小工具读到过期内容。
-    // 只遍历本应用自己的 reeden-* 缓存，绝不动其他站点/应用的缓存。
+    // 只遍历本应用自己的 reeden-* 缓存，绝不动其他站点/应用的缓存（含 htmlbox-*）。
     const ack = await caches.keys();
     for (const k of ack) {
       if (k.indexOf('reeden-') !== 0) continue;
@@ -59,6 +73,26 @@ self.addEventListener('fetch', e => {
   //   只精确匹配 scope 直属的 preview.html，其它任何路径一律走浏览器默认行为。
   if (req.mode === 'navigate') {
     const p = new URL(req.url).pathname;
+
+    // ===== 收纳盒：'/' 与 '/index.html' 缓存优先秒开，后台静默更新 =====
+    // 独立缓存，不提示（收纳盒页面自带构建号检测负责提示刷新）；
+    // 其他路径（preview.html、font.html、star.html 等）一律不受影响。
+    if (isHbShell(p)) {
+      const target = req;
+      e.respondWith((async () => {
+        const cache = await caches.open(HB_CACHE);
+        const hit = await cache.match(target);
+        const netP = fetch(target, { cache: 'reload' }).then(r => { if (r && r.ok) cache.put(target, r.clone()); return r; }).catch(() => null);
+        if (hit) {
+          e.waitUntil(netP);            // 后台更新缓存，不阻塞本次秒开
+          return hit;                   // 有缓存：立即返回，秒开
+        }
+        const net = await netP;         // 首次无缓存：等网络
+        return net || Response.error();
+      })());
+      return;
+    }
+
     // 计算本应用 scope 的根路径（通常 '/'）；只认 scope 直属的 preview.html
     let scopePath = '/';
     try { scopePath = new URL(self.registration.scope).pathname || '/'; } catch (err) {}

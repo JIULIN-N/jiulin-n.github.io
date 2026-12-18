@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1228a-->
+<!--hb:build-b1229a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1228a",VER_LABEL="4.1";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1229a",VER_LABEL="4.2";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -1840,15 +1840,22 @@ function stripItem(it){
 function innerKey(bid,iid){return bid+"::"+iid}
 /* ---- IndexedDB 内容仓：容量远大于 localStorage ---- */
 var CDB_NAME="htmlbox-db",CDB_STORE="html";
+/* 数据库连接复用：hydrate 一次要读几十上百个 key，原来每个 key 都 indexedDB.open() 一次，
+   几十次 open 在主线程排队正是「主屏打开慢」的主因。改为全局缓存同一个连接，只 open 一次。 */
+var _CDB_CONN=null,_CDB_OPENING=null;
 function cdb(){
-  return new Promise(function(res,rej){
+  if(_CDB_CONN)return Promise.resolve(_CDB_CONN);
+  if(_CDB_OPENING)return _CDB_OPENING;
+  _CDB_OPENING=new Promise(function(res,rej){
     try{
       var r=indexedDB.open(CDB_NAME,1);
       r.onupgradeneeded=function(){ try{r.result.createObjectStore(CDB_STORE)}catch(e){} };
-      r.onsuccess=function(){res(r.result)};
-      r.onerror=function(){rej(r.error)};
-    }catch(e){rej(e)}
+      r.onsuccess=function(){_CDB_CONN=r.result;_CDB_OPENING=null;res(_CDB_CONN)};
+      r.onerror=function(){_CDB_OPENING=null;rej(r.error)};
+      r.onblocked=function(){/* 其他标签页持有旧连接时不 reject，继续等 onsuccess */};
+    }catch(e){_CDB_OPENING=null;rej(e)}
   });
+  return _CDB_OPENING;
 }
 function cdbPutAll(map){
   if(!Object.keys(map).length)return Promise.resolve(true);
@@ -1898,6 +1905,25 @@ function cdbKeys(){
       q.onerror=function(){res([])};
     }catch(e){res([])}
   })}).catch(function(){return []});
+}
+/* 启动时批量读：一条只读事务取回所有 key，避免 hydrate 逐个开 transaction。
+   只用于启动填缩略图；打开单个工具仍走 cdbGet（按需、即时）。 */
+function cdbGetMany(keys){
+  if(!keys||!keys.length)return Promise.resolve({});
+  return cdb().then(function(db){ return new Promise(function(res){
+    try{
+      var tx=db.transaction(CDB_STORE,"readonly"),st=tx.objectStore(CDB_STORE),out={};
+      keys.forEach(function(k){
+        try{
+          var q=st.get(k);
+          q.onsuccess=function(){ if(q.result!=null)out[k]=q.result; };
+        }catch(e){}
+      });
+      tx.oncomplete=function(){res(out)};
+      tx.onerror=function(){res(out)};
+      tx.onabort=function(){res(out)};
+    }catch(e){res({})}
+  })}).catch(function(){return {}});
 }
 function ensureContent(it){
   if(!it||it.type!=="embed")return Promise.resolve(true);
@@ -1992,21 +2018,26 @@ function hydrate(){
   });
   var keys=Object.keys(need);
   if(!keys.length)return Promise.resolve(false);
-  return Promise.all(keys.map(function(k){return cdbGet(k).then(function(v){return [k,v]})})).then(function(pairs){
-    var changed=false;
-    pairs.forEach(function(pr){
-      var k=pr[0],v=pr[1];
-      if(v==null)return;
-      DB.items.forEach(function(it){
-        if(!it)return;
-        if(k===it.id&&(it.type==="progress"||it.type==="icon")&&!it.svg){it.svg=v;changed=true}
-        if(k===it.id+"@cover"&&!it.cover){it.cover=v;changed=true}
-        if(it.type==="bundle"&&Array.isArray(it.items)){
-          it.items.forEach(function(x){
-            if(x&&x.id&&innerKey(it.id,x.id)===k&&!x.svg){x.svg=v;changed=true}
-          });
-        }
+  /* 一次只读事务批量取回，取代原来「一个 key 开一个 transaction」；
+     再用 id→条目 的索引一次命中，取代原来每条数据都 forEach 整个 DB.items 的 O(n²) 嵌套遍历。 */
+  return cdbGetMany(keys).then(function(vals){
+    var byId={},byInner={};
+    DB.items.forEach(function(it){
+      if(!it)return;
+      byId[it.id]=it;
+      if(it.type==="bundle"&&Array.isArray(it.items))it.items.forEach(function(x){
+        if(x&&x.id)byInner[innerKey(it.id,x.id)]=x;
       });
+    });
+    var changed=false;
+    keys.forEach(function(k){
+      var v=vals[k];
+      if(v==null)return;
+      var hit=null,field="svg";
+      if(k.indexOf("::")>=0){ hit=byInner[k]; }
+      else if(/\@cover$/.test(k)){ hit=byId[k.replace(/\@cover$/,"")]; field="cover"; }
+      else { hit=byId[k]; }
+      if(hit&&!hit[field]){hit[field]=v;changed=true}
     });
     if(changed){render();forceRepaint()}
     return changed;
@@ -7777,7 +7808,8 @@ document.addEventListener("visibilitychange",function(){
     }
   }catch(e){}
 
-  // service worker：网络优先（避免更新后一直读旧缓存白屏），断网才用缓存（仅 http/https）
+  // service worker：网络优先（避免更新后一直读旧缓存白屏），断网才用缓存（仅 http/https）。
+  // 注意：blob: URL 在多数浏览器里无法注册 SW，这里保留原逻辑；真正要离线秒开需站点根目录放独立 sw.js。
   if("serviceWorker" in navigator&&location.protocol!=="file:"){
     var swCode=[
       "const C='htmlbox-v2';",
