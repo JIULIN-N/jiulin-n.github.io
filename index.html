@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1231a-->
+<!--hb:build-b1233a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1231a",VER_LABEL="4.3";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1233a",VER_LABEL="4.4";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -7416,10 +7416,31 @@ syncMailDot();
 /* 版本过期检测：桌面 PWA 可能被旧 Service Worker 卡在老版本（老版导出备份没有工具内容）。
    拉一次最新页面比对构建标记，不一致就提示刷新 / 重建图标 */
 if(!inFile&&location.protocol.indexOf("http")===0){
-  fetch(location.href,{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){
+  // 用带随机参数的网址取线上最新页面，避免被任何页面缓存挡住
+  fetch(location.pathname+"?__hbchk="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){
     var m=t.match(/hb:build-([0-9A-Za-z]+)/);
     if(m&&m[1]!==BUILD_ID){
-      // 每 24 小时最多提醒一次，避免每次打开都弹
+      // 线上已是新版、本地却是旧副本（被旧 SW / HTTP 缓存卡住）时自愈：
+      // 每个线上构建号只自动跳一次，避免极端情况下死循环。
+      var key="hb.selfheal."+m[1],done=0;
+      try{done=+(localStorage.getItem(key)||0)}catch(e){}
+      if(!done){
+        try{localStorage.setItem(key,"1")}catch(e){}
+        // 只清历史遗留的 htmlbox-* 页面副本缓存；不碰 preview 的 reeden-*，更不碰工具数据 IndexedDB
+        try{
+          if(window.caches&&caches.keys)caches.keys().then(function(ks){
+            ks.forEach(function(k){if(k.indexOf("htmlbox")===0){try{caches.delete(k)}catch(e){}}});
+          }).catch(function(){});
+        }catch(e){}
+        // 立即强制检查 SW 更新（新 SW 一上线就能尽快接管）
+        try{
+          if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)
+            navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update()}catch(e){}})}).catch(function(){});
+        }catch(e){}
+        // 换带版本号的网址强刷：旧 SW 缓存的是不带参数的 /index.html，带参数后不会命中，直接走网络拿新版
+        try{ location.replace(location.pathname+"?v="+encodeURIComponent(m[1])); return; }catch(e){}
+      }
+      // 兜底提示（每 24 小时最多一次）
       var last=0;
       try{last=Number(localStorage.getItem("hb.updateToast")||0)}catch(e){}
       if(Date.now()-last>86400000){
@@ -7818,38 +7839,14 @@ document.addEventListener("visibilitychange",function(){
     }
   }catch(e){}
 
-  // service worker：网络优先（避免更新后一直读旧缓存白屏），断网才用缓存（仅 http/https）。
-  // 注意：blob: URL 在多数浏览器里无法注册 SW，这里保留原逻辑；真正要离线秒开需站点根目录放独立 sw.js。
-  if("serviceWorker" in navigator&&location.protocol!=="file:"){
-    var swCode=[
-      "const C='htmlbox-v2';",
-      "self.addEventListener('install',e=>{self.skipWaiting()});",
-      "self.addEventListener('activate',e=>{",
-      "  e.waitUntil((async()=>{",
-      "    const keys=await caches.keys();",
-      "    await Promise.all(keys.filter(k=>k!==C).map(k=>caches.delete(k)));",
-      "    await self.clients.claim();",
-      "  })())});",
-      "self.addEventListener('fetch',e=>{",
-      "  const req=e.request;if(req.method!=='GET')return;",
-      "  if(req.mode==='navigate'){",
-      "    e.respondWith((async()=>{",
-      "      try{const res=await fetch(req);",
-      "        const c=await caches.open(C);c.put(location.pathname,res.clone());return res}",
-      "      catch(err){const c=await caches.open(C);",
-      "        const f=await c.match(location.pathname);",
-      "        if(f)return f;throw err}})());return}",
-      "  e.respondWith((async()=>{",
-      "    try{const res=await fetch(req);",
-      "      if(res&&res.ok&&new URL(req.url).origin===location.origin){const c=await caches.open(C);c.put(req,res.clone())}",
-      "      return res}",
-      "    catch(err){const c=await caches.open(C);",
-      "      const hit=await c.match(req,{ignoreSearch:true});",
-      "      if(hit)return hit;throw err}})());",
-      "});"
-    ].join("\n");
-    var swUrl=URL.createObjectURL(new Blob([swCode],{type:"text/javascript"}));
-    navigator.serviceWorker.register(swUrl,{scope:"./"}).catch(function(){ /* 忽略 */ });
+  // service worker：由站点根目录的独立 sw.js 统一管理（preview.html 也用它）。
+  // updateViaCache:'none'：每次都向服务器校验 sw.js 本身是否更新，不再吃浏览器对 sw.js 的
+  // 10 分钟 HTTP 缓存——这样新版 sw.js 一上线，主屏下次打开就能尽快接管、清掉旧的页面副本。
+  // 不再用 blob URL 注册（多数浏览器不支持，且旧代码会在 activate 时误删其它站点的缓存）。
+  if("serviceWorker" in navigator&&location.protocol==="https:"){
+    try{
+      navigator.serviceWorker.register("./sw.js",{scope:"./",updateViaCache:"none"}).catch(function(){ /* 忽略 */ });
+    }catch(e){}
   }
 })();
 
