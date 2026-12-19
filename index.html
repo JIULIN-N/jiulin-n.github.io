@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1249a-->
+<!--hb:build-b1250a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1249a",VER_LABEL="5.6";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1250a",VER_LABEL="4.2.16";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -6564,13 +6564,13 @@ function showHelp(){
     '<li>已存在同名文件时 iOS 会提示「<b>替换</b>」，点替换即完成更新备份。</li></ol>'+
     '<p class="hint">备份是<b>流式生成</b>的：单个工具正文超过 1MB 会单独放进备份文件末尾的文本块，不再把所有内容拼成一串塞进内存，所以带 100MB 以上大工具也能正常导出、不会闪退回主页。普通小工具仍写在文件里，格式和以前一样。日常不导出也不影响使用；但换设备、清数据、删图标之前，先确认备份是最新的。</p>'+
     '<p class="hint" style="margin-top:6px">只想整理网址：点顶栏<b>下载图标</b> →「<b>导出网页链接（.txt）</b>」，会把收藏的所有网页网址按文件夹分类导出成文本文件，每条都带网站名称。</p>'+
-    '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><div><b>怎么判断备份是否正常：</b>如果导出的备份文件只有 <b>550KB</b> 左右（基本就是一个空的收纳盒骨架，里面没有工具内容），说明它是<strong>错误文件</strong>（旧缓存版本导出的）。解决方法：先在浏览器里刷新一次网站，再彻底关闭并重开桌面图标后重新导出；仍不行就删除桌面图标、在浏览器重新「添加到主屏幕」。正常的备份会更大，具体取决于你收藏了多少工具。</div></div>'+
+    '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><div><b>怎么判断备份是否正常：</b>如果导出的备份文件只有 <b>560KB</b> 左右（基本就是一个空的收纳盒骨架，里面没有工具内容），说明它是<strong>错误文件</strong>（旧缓存版本导出的）。解决方法：先在浏览器里刷新一次网站，再彻底关闭并重开桌面图标后重新导出；仍不行就删除桌面图标、在浏览器重新「添加到主屏幕」。正常的备份会更大，具体取决于你收藏了多少工具。</div></div>'+
     '<h2>换设备 / 数据丢失后恢复</h2>'+
     '<ol><li>打开收纳盒（在线链接或新文件）；</li>'+
     '<li>点「添加」→<b>选择 HTML 文件</b>，选中之前备份的 <span class="kbd">收纳盒备份.html</span>，里面的工具会被识别恢复；</li>'+
     '<li>大备份会边读边把大工具写回设备，过程中有进度提示，等提示完成再操作，期间不要切走或锁屏；</li>'+
     '<li>恢复后重新添加到主屏幕即可。</li></ol>'+
-    '<p class="hint"><b>旧版本导出的备份：</b>5.6 以前导出的 HTML 备份也能直接导入——小备份和以前一样整份读取；含超大工具的旧备份会改为<b>流式解析</b>，只读工具的名称、备注、分组等信息，大正文在导入时边解码边分片写回，<b>不再有 16MB 的整段限制</b>，以前因为太大而打不开的那份旧备份现在也能直接救回来。</p>'+
+    '<p class="hint"><b>旧版本导出的备份：</b>以前导出的 HTML 备份也能直接导入——小备份和以前一样整份读取；含超大工具的旧备份会改为<b>流式解析</b>，只读工具的名称、备注、分组等信息，大正文在导入时边解码边分片写回，<b>不再有 16MB 的整段限制</b>，以前因为太大而打不开的那份旧备份现在也能直接救回来。</p>'+
     '<h2>大文件工具（100MB 以上）</h2>'+
     '<ul><li><b>导入</b>：超过 8MB 的 HTML 文件会自动改为<b>边读边写、分片保存</b>（每片 512KB 分批写入），不再整份读进内存；进度提示走完才算完成，期间不要切走或锁屏；</li>'+
     '<li><b>存储空间不足</b>时会明确提示，删掉不用的超大工具腾出空间后再试；</li>'+
@@ -6578,11 +6578,11 @@ function showHelp(){
     '<li><b>备份</b>：大工具会随备份一起导出和恢复，导出 / 恢复都有进度提示，等完成再离开页面。</li></ul>'+
     '<h2>页面还是旧版本 / 清理缓存</h2>'+
     '<ul><li>正常情况下更新后会自动用上新版，<b>不需要</b>每次手动清理；</li>'+
-    '<li><b>只有这些特殊情况才需要清理页：</b>设备仍显示旧版本号（上传新版本后等了十几分钟还是旧版）；页面明显异常（样式错乱、按钮无反应、反复白屏 / 闪退回主页）；或之前卡在老版本上一直没恢复。遇到这些情况，在<b>出问题的浏览器或主屏幕图标里</b>打开清理页：<span class="kbd">https://jiulin-n.github.io/fix.html</span>；主屏幕图标没有地址栏，可以先把这条网址收藏成一条<b>网页链接</b>收进收纳盒，再在收纳盒里点开它；</li>'+
+    '<li><b>只有这些特殊情况才需要清理缓存：</b>设备仍显示旧版本号（上传新版本后等了十几分钟还是旧版）；页面明显异常（样式错乱、按钮无反应、反复白屏 / 闪退回主页）；或之前卡在老版本上一直没恢复。遇到这些情况，点<b>设置 →「清理缓存 / 修复页面」</b>，会自动打开清理页并回到最新版，主屏幕里没有地址栏也能用；万一设置里打不开，也可以手动访问 <span class="kbd">https://jiulin-n.github.io/fix.html</span>；</li>'+
     '<li>清理页会注销旧的离线缓存并回到最新版，<b>只清页面缓存，不会删除你保存的工具、文件夹和分组</b>；清理完成后重新打开收纳盒即可。只是正常更新、大文件导入失败或备份问题，都不需要清理缓存。</li></ul>'+
     '<h2>管理小技巧</h2>'+
     '<ul><li>卡片右上角 <b>⋯</b>：重命名、<b>置顶</b>、移动到文件夹、<b>导出文件</b>（单个工具导出 .html / 进度条 .svg）、删除；置顶的条目会排到最前面，主页面、我的工具、进度条库、图标库、星标页都一样；</li>'+
-    '<li>顶栏 <b>⚙ 设置图标</b>：使用说明、✉ 通知信箱都收在里面；还可以分别开关「我的工具 / 进度条库 / 图标库」三个入口；</li>'+
+    '<li>顶栏 <b>⚙ 设置图标</b>：使用说明、✉ 通知信箱、<b>清理缓存 / 修复页面</b>都收在里面；还可以分别开关「我的工具 / 进度条库 / 图标库」三个入口；</li>'+
     '<li>顶部搜索框可按<b>名称、标签、分组、网址、类型</b>筛选（也能搜到「我的工具」里的分组标签）；搜索时每张卡片会标出<b>保存途径</b>（我的工具 / 文件夹 / 未分类），一眼分清；主页面搜索也会列出<b>盒中盒里</b>匹配的文件，点一下打开盒子并自动筛出它们；点灰色标签可直接编辑标签；编辑工具的「标签」用逗号分隔可写<b>多个，全部显示、不再限制数量</b>；主页面 / 我的工具 / 进度条库 / 星标页各视图都会显示自定义标签，进度条库 / 星标页的搜索框也能按<b>名称 / 标签 / 备注 / 分组</b>筛选；</li>'+
     '<li><b>「全部 / 已打包 / 链接」筛选 + 文件夹归类</b>，工具多也不乱；我的工具 / 进度条库 / 图标库三个入口在文件夹行最前面，不与其他文件混在一起；<b>移动弹层默认只列主文件夹</b>，含子文件夹的主文件夹右侧会带一个「▸」小按钮，点它才展开自己的子文件夹（没有子文件夹的不显示按钮），且按「主文件夹 → 它自己的子文件夹」缩进排好，不会散在列表末尾；<b>整理</b>状态下主文件夹上的「移入」小按钮，可把它直接移到别的主文件夹里变成子文件夹（也可多选勾选主文件夹后点「移动到…」）；移动弹层最上面新增<b>「我的工具」</b>目标，选它可直接加入我的工具，主页面多选栏不再单独放「加入我的」按钮；</li>'+
     '<li>多选后点「导出」：可单独导出多个文件，或打包成一个迷你收纳盒 HTML（再导入时可选拆分或变成盒中盒）；</li>'+
@@ -6973,6 +6973,7 @@ if(t.closest('[data-act="exp-pack-box"]')){doSelExportPack();return}
     case "notice-read": markNoticeRead(); syncMailDot(); closeSheet(); break;
     case "mail-open": showMailBox(); break;
     case "clear-all": showClearAll(); break;
+    case "clear-cache": openFixPage(); break;
     case "confirm-clear-all": doClearAll(); break;
     case "tgl-mine": DB.settings.hideMine=!DB.settings.hideMine;save();render();showSettings();break;
     case "tgl-pg": DB.settings.hidePg=!DB.settings.hidePg;save();render();showSettings();break;
@@ -8620,14 +8621,11 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
- {id:"5.6",title:"5.6版本更新通知",date:"12月19日",body:
+ {id:"4.2.16",title:"4.2.16版本更新通知",date:"12月19日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>大文件工具导入：</b>超过 8MB 的 HTML 会改成<b>边读边写、分片保存</b>（每片 512KB），后台按片存进设备，不再整份塞进内存；之前「内容缓存失败」和分片变成 <b>0/N</b> 的问题都已修好。打开大工具时改用独立数据读取，第一次打开正常，<b>关掉再开也能正常打开</b>。之前没存成功、或卡片显示「缺内容 / 分片不完整」的大工具，<b>重新导入同一个文件一次</b>即可恢复，不用先删除旧卡片。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>导出备份不再闪退回主页：</b>以前导出会把所有工具正文整份拼成一条字符串，手机内存撑不住就会闪退重载。现在导出改为<b>流式生成</b>：大正文从分片里逐块读出，直接写进备份文件，不再整串过内存，带超大工具也能正常导出；导入大备份也同样是边读边写、不再闪退。<b>导出 / 恢复大备份时请留在页面等进度提示走完</b>，不要切走或锁屏。</div></div>'+
-  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/></svg><div><b>旧版本导出的 HTML 备份也能直接导入：</b>5.6 以前导出的备份把大工具正文整段内联在数据里，以前遇到上百 MB 会因为一次读进内存而失败；现在改为<b>流式解析</b>——只读工具的名称、备注、分组等小信息，大正文在导入时边解码边分片写回，<b>整份备份再大也能直接恢复</b>，不用重新导出旧备份。小备份（8MB 以下）本来就照常导入，这次没有改动。</div></div>'+
-  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><div><b>清理缓存网址：</b>如果某台设备仍卡在旧版本或页面异常，在<b>出问题的浏览器 / 主屏幕图标里</b>打开 <span class="kbd">https://jiulin-n.github.io/fix.html</span>（主屏幕图标没有地址栏，可以先把这条网址收藏成一条<b>网页链接</b>放进收纳盒，再在收纳盒里点开）执行清理。它会注销旧的离线缓存并回到最新版，<b>只清页面缓存，不会删除你保存的工具、文件夹和分组</b>。正常情况下不需要用它。</div></div>'},
- {id:"4.6",title:"4.6版本更新通知",date:"12月19日",body:
-  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>修复大工具导入失败：</b>以前导入上百 MB 的大 HTML 工具时，会提示「内容缓存失败，请导出单文件保存」——原因是手机浏览器不允许一次存入这么大的内容。现在改成<b>分片保存</b>，把大文件拆成小块分批写入，<b>100MB 以上的大工具也能正常存进设备</b>，不再弹这个提示，刷新、重开都还在。</div></div>'+
-  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>老的、已存好的工具不受影响：</b>这次改动只针对超大文件，之前能正常保存的工具照常打开，备份的导入导出也和以前一样。如果之前某个大工具没存成功，到 4.6 后<b>重新导入一次</b>那个文件即可。</div></div>'},
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/></svg><div><b>旧版本导出的 HTML 备份也能直接导入：</b>以前导出的备份把大工具正文整段内联在数据里，以前遇到上百 MB 会因为一次读进内存而失败；现在改为<b>流式解析</b>——只读工具的名称、备注、分组等小信息，大正文在导入时边解码边分片写回，<b>整份备份再大也能直接恢复</b>，不用重新导出旧备份。小备份（8MB 以下）本来就照常导入，这次没有改动。</div></div>'+
+  '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><div><b>清理缓存更方便了：</b>如果某台设备仍卡在旧版本或页面异常，打开<b>设置 →「清理缓存 / 修复页面」</b>，点一下就会自动打开清理页并回到最新版，主屏幕里没有地址栏也能用。它<b>只清页面缓存，不会删除你保存的工具、文件夹和分组</b>。正常情况下不需要用它；万一设置里打不开，也可以手动访问 <span class="kbd">https://jiulin-n.github.io/fix.html</span>。</div></div>'},
  {id:"3.10",title:"3.10版本更新通知",date:"12月12日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9 3 7l2-2"/><path d="M3 7h11a5 5 0 0 1 0 10H9"/><path d="M5 15l-2 2 2 2"/></svg><div><b>主页面拖动排序对齐进度条库：</b>点铅笔进入整理后，卡片上会出现和进度条库一样的<b>虚线框</b>，并提示「长按卡片拖动改顺序」；落位判定也换成同一套——同一视觉行比左右、跨行才比上下，两列瀑布流里卡片高低不齐时不会再「跳得莫名其妙」。<b>三列视图、列表视图</b>也一并支持了这套拖动；<b>一根手指拎着卡片、另一根手指滚页面</b>也和进度条库一样可用——整理态下列表改成在自己的容器里滚动（原来靠滚整页，iOS 会一边滚一边弹回、看着直抖），现在和进度条库同一套机制。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><div><b>整理态只框卡片：</b>文件夹胶囊和筛选条不再套虚线圈，视线更集中在能拖的卡片上。</div></div>'},
@@ -8687,7 +8685,7 @@ var NOTICES=[
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg><div><b>网页链接新打开方式：</b>网页现在会在收纳盒里直接打开（带返回按钮）。如果网页显示空白（该网站禁止内嵌），点顶栏 <b>↗</b> 换新窗口打开，并会提示「已记住：这个网站以后直接在新窗口打开」——之后这个网站都会自动直接跳转，不再白屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><div><b>新增整理模式：</b>点文件夹行最前面的 <b>✏️ 小铅笔</b>进入整理。整理状态下：<b>点文件夹名字</b>可以直接重命名；<b>长按拖动</b>可以调整文件夹顺序，也可以拖动下方的工具卡片调整位置；点文件夹上的 <b>×</b> 删除文件夹（里面的工具不会被删）。平时不进整理模式，怎么点都不会误删。</div></div>'}
 ];
-var NOTICE_KEY="hb.notice.v20";
+var NOTICE_KEY="hb.notice.v21";
 function mailUnread(){
   try{ return localStorage.getItem(NOTICE_KEY)!=="read" }catch(e){ return true }
 }
@@ -8803,6 +8801,12 @@ function doDedupDel(){
   toast("已删除 "+n+" 个重复项");
   showDedup();
 }
+/* 设置里的「清理缓存 / 修复页面」：直接跳到同域名的 fix.html，由它注销旧缓存并回到最新版 */
+function openFixPage(){
+  var url="https://jiulin-n.github.io/fix.html";
+  try{ location.href=url; }
+  catch(e){ try{ window.open(url,"_blank"); }catch(e2){} }
+}
 function showSettings(){
   var vis=extEntriesVisible();
   function trow(act,label,sub,on){
@@ -8818,6 +8822,9 @@ function showSettings(){
     '<button class="btn-ghost" style="flex:1;min-width:0;height:44px;justify-content:center;padding:0 8px;font-size:13px" data-act="mail-open">通知信箱</button>'+
     '</div>'+
     '<button class="btn-ghost" style="height:48px;justify-content:flex-start;padding:0 14px" data-act="dedup">查重 · 重复网址 / 文件</button>'+
+    '<button class="btn-ghost" style="height:48px;justify-content:space-between;padding:0 14px" data-act="clear-cache">'+
+      '<span style="text-align:left;overflow:hidden;font-weight:650">清理缓存 / 修复页面</span>'+
+      '<span style="flex:none;font-size:12px;font-weight:700;color:var(--text-3)">卡在旧版本时用</span></button>'+
     '<button class="btn-ghost" style="height:48px;justify-content:space-between;padding:0 14px" data-act="clear-all">'+
       '<span style="text-align:left;overflow:hidden;font-weight:650">全部清空</span>'+
       '<span style="flex:none;font-size:12px;font-weight:700;color:var(--danger)">重新导入备份前使用</span></button>'+
