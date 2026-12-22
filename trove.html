@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="收藏夹">
-<meta name="theme-color" content="#f4f6fb">
+<meta name="theme-color" content="#e0e5ec">
 <style>
 /* ===== 配色集中管理：修改这里即可统一换色 ===== */
 :root{
@@ -416,7 +416,9 @@ body:has(.mask.show) .fab{display:none}
 .head-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .head-folder-acts{display:none;align-items:center;gap:8px;margin-left:auto}
 .view-switch{display:inline-flex;background:var(--surface-2);border:1px solid var(--border);border-radius:999px;padding:3px;gap:2px}
-.vbtn{width:32px;height:27px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:var(--text-3);transition:.12s}
+.vbtn{position:relative;width:32px;height:27px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:var(--text-3);transition:.12s;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+/* 透明伪元素扩展垂直热区（左右相邻不重叠），手指点偏也能命中 */
+.vbtn::after{content:"";position:absolute;left:0;right:0;top:-7px;bottom:-7px}
 .vbtn:hover{color:var(--primary)}
 .vbtn.active{background:var(--primary);color:#fff;box-shadow:0 2px 6px var(--glow)}
 .sort-select{padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-size:12px;color:var(--text-2);outline:none}
@@ -535,6 +537,9 @@ body:has(.mask.show) .fab{display:none}
 .grid.list .card-foot{margin:0;padding:0;border:none;flex:none;gap:10px}
 .grid.list .open-link{padding:4px 8px}
 .grid.list .mini-btn{min-width:26px;height:26px}
+/* 卡片底部操作按钮图标化：固定尺寸、精确居中，避免窄屏下"复制/打开"文字竖排 */
+.card-foot .copy-link,.card-foot .open-link{width:28px;height:28px;padding:0;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:0;border-radius:9px;white-space:nowrap}
+.card-foot .copy-link .icon,.card-foot .open-link .icon{width:15px;height:15px}
 /* 批量模式 */
 .cbx{display:none;width:18px;height:18px;border:2px solid var(--border-strong);border-radius:5px;flex:none;align-items:center;justify-content:center;font-size:12px;color:transparent;line-height:1;transition:.1s}
 .batch .cbx{display:flex}
@@ -607,7 +612,7 @@ body:has(.mask.show) .fab{display:none}
 .vf-kid:hover{background:var(--surface-2);border-color:var(--primary)}
 .vf-kid.active{background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
 .vf-kid-dot{width:7px;height:7px;border-radius:50%;background:var(--primary);flex:none}
-.vf-kid.d1 .vf-kid-dot{background:var(--lv0)}.vf-kid.d2 .vf-kid-dot{background:var(--lv1)}.vf-kid.d3 .vf-kid-dot{background:var(--lv2)}.vf-kid.d4 .vf-kid-dot{background:var(--lv3)}
+.vf-kid.d1 .vf-kid-dot{background:var(--navlv0)}.vf-kid.d2 .vf-kid-dot{background:var(--navlv1)}.vf-kid.d3 .vf-kid-dot{background:var(--navlv2)}.vf-kid.d4 .vf-kid-dot{background:var(--navlv3)}
 .vf-kid-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .vf-kid-count{font-size:11px;color:var(--text-3);white-space:nowrap}
 .vf-kid-exp{width:22px;height:22px;flex:none;border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);border-radius:6px;cursor:pointer;font-size:13px;line-height:1}
@@ -636,7 +641,7 @@ body:has(.mask.show) .fab{display:none}
 .fs-kid:hover{border-color:var(--primary);background:var(--surface-2)}
 .fs-kid.active{background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
 .fs-kid-dot{width:7px;height:7px;border-radius:50%;background:var(--primary);flex:none}
-.fs-kid.d1 .fs-kid-dot{background:var(--lv0)}.fs-kid.d2 .fs-kid-dot{background:var(--lv1)}.fs-kid.d3 .fs-kid-dot{background:var(--lv2)}.fs-kid.d4 .fs-kid-dot{background:var(--lv3)}
+.fs-kid.d1 .fs-kid-dot{background:var(--navlv0)}.fs-kid.d2 .fs-kid-dot{background:var(--navlv1)}.fs-kid.d3 .fs-kid-dot{background:var(--navlv2)}.fs-kid.d4 .fs-kid-dot{background:var(--navlv3)}
 .fs-kid-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .fs-kid-count{font-size:10px;color:var(--text-3);white-space:nowrap}
 .fs-kid-exp{flex:none;width:22px;height:22px;padding:0;border-radius:50%;border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);display:flex;align-items:center;justify-content:center}
@@ -724,7 +729,7 @@ body.modal-open #themeBtn{opacity:0;pointer-events:none;transform:scale(.75)}
 /* 弹窗内输入框统一 16px，避免移动端聚焦时整页被输入法放大且关闭后不还原 */
 .modal input,.modal textarea,.modal select{font-size:16px}
 /* 自定义下拉：避免 iOS 原生 select 点击时整页自动滚动 */
-.csel{position:relative;display:inline-block;min-width:110px}
+.csel{position:relative;display:inline-block}
 .csel-btn{width:100%;min-height:34px;padding:7px 11px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--text);font-size:13px;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;white-space:nowrap}
 .csel-btn::after{content:'\25be';color:var(--text-2);font-size:11px;flex:none;transition:transform .15s}
 .csel-btn.open::after{transform:rotate(180deg)}
@@ -911,6 +916,12 @@ body.modal-open #themeBtn{opacity:0;pointer-events:none;transform:scale(.75)}
   /* 标题栏固定两行布局，避免瀑布流改变内容宽度时视图按钮跳动 */
   .content-head{flex-direction:column;align-items:stretch;gap:8px}
   .head-tools{justify-content:flex-start}
+  /* 窄屏下让视图按钮、自定义顺序、新建/整理文件夹保持同一排 */
+  .head-tools{gap:5px}
+  .head-tools .csel-btn{font-size:12px;padding:6px 8px;gap:5px}
+  .head-tools .csel-btn::after{font-size:10px}
+  .head-folder-acts{gap:5px}
+  .head-folder-acts .btn{padding:5px 8px}
   .grid.masonry{gap:8px}
   body{overflow-x:hidden}
   .main{flex-direction:column;align-items:stretch}
@@ -1000,6 +1011,264 @@ html[data-tape="1"][data-glow="1"] .vf-card,
 html[data-tape="1"][data-glow="1"] .fs-row{border-color:transparent;box-shadow:0 0 60px -2px var(--glow),0 0 120px -12px var(--glow)}
 html[data-tape="1"][data-glow="1"] .toolbar,
 html[data-tape="1"][data-glow="1"] .search input{box-shadow:0 0 14px var(--glow)}
+
+/* ============================================================
+   新拟物主题（Neumorphism）· 6 套同色材质配色
+   核心：元素与背景同色，单一光源（左上白高光 + 右下冷灰暗影），
+   凸起用外阴影对、凹陷用 inset 对，无实色边框，字重克制。
+   通过 data-theme^="neo" 激活；不改动任何布局与按钮位置。
+   ============================================================ */
+[data-theme^="neo"]{
+  --hi:#ffffff;
+  --surface:var(--bg); --surface-2:var(--bg); --bg-soft:var(--bg);
+  --border:transparent; --border-strong:transparent;
+  --text:#3d4451; --text-2:#77808e; --text-3:#a6adb8;
+  --success:#57a585; --success-soft:rgba(87,165,133,.16);
+  --danger:#d96b6b; --danger-soft:rgba(217,107,107,.14);
+  --warning:#c99050; --warning-soft:rgba(201,144,80,.16);
+  --on-primary:#fff; --ver:var(--primary);
+  --radius:16px; --radius-sm:16px;
+  --raised-sm:4px 4px 8px var(--sh),-4px -4px 8px var(--hi);
+  --inset-sm:inset 4px 4px 8px var(--sh),inset -4px -4px 8px var(--hi);
+  /* 小圆按钮（展开/收起）专用紧凑阴影：扩散贴合小尺寸，避免视觉重心偏移导致符号看似不居中 */
+  --raised-xs:2px 2px 4px var(--sh),-2px -2px 4px var(--hi);
+  --inset-xs:inset 2px 2px 4px var(--sh),inset -2px -2px 4px var(--hi);
+  --inset:inset 7px 7px 14px var(--sh),inset -7px -7px 14px var(--hi);
+  --shadow:8px 8px 16px var(--sh),-8px -8px 16px var(--hi);
+  --shadow-lg:16px 16px 32px var(--sh),-12px -12px 28px var(--hi);
+}
+[data-theme="neo"]{--bg:#e0e5ec;--sh:#b8bcc2;--primary:#6d5dfc;--primary-hover:#5a4be0;--primary-soft:#ebe8ff;--glow:rgba(109,93,252,.26);--sel:rgba(109,93,252,.16);--lv0:#1704c8; --lv1:#1f09e2; --lv2:#301aef; --lv3:#503fe9; --lv4:#6759e3; --lv5:#7c71df;--navlv0:#2412a0;--navlv1:#4830c2;--navlv2:#6a50da;--navlv3:#8974e8;}
+[data-theme="neo-warm"]{--bg:#e9e4de;--sh:#c7beb3;--primary:#9a7350;--primary-hover:#856144;--primary-soft:#f0e7dc;--glow:rgba(154,115,80,.24);--sel:rgba(154,115,80,.16);--lv0:#866446; --lv1:#997352; --lv2:#a78362; --lv3:#b09278; --lv4:#b59d87; --lv5:#baa796;--navlv0:#543619;--navlv1:#7d542c;--navlv2:#9c7448;--navlv3:#b89268;}
+[data-theme="neo-cool"]{--bg:#dce4e9;--sh:#b3bec8;--primary:#45749e;--primary-hover:#396389;--primary-soft:#e2edf5;--glow:rgba(69,116,158,.24);--sel:rgba(69,116,158,.16);--lv0:#3e688e; --lv1:#4978a1; --lv2:#5987b0; --lv3:#7196b6; --lv4:#82a0ba; --lv5:#92aabf;--navlv0:#194369;--navlv1:#35638a;--navlv2:#5983a6;--navlv3:#80a0bb;}
+[data-theme="neo-violet"]{--bg:#e5e1ec;--sh:#beb6c9;--primary:#7d5fbb;--primary-hover:#6c50a6;--primary-soft:#ede7f6;--glow:rgba(125,95,187,.24);--sel:rgba(125,95,187,.16);--lv0:#583d8f; --lv1:#6548a3; --lv2:#7558b1; --lv3:#8870b7; --lv4:#9481bb; --lv5:#a091bf;--navlv0:#3f256f;--navlv1:#634096;--navlv2:#8664b0;--navlv3:#a98bca;}
+[data-theme="neo-mint"]{--bg:#dfe9e6;--sh:#b4c5bf;--primary:#7b5e42;--primary-hover:#66492f;--primary-soft:#ece3d8;--glow:rgba(123,94,66,.24);--sel:rgba(123,94,66,.16);--lv0:#856547; --lv1:#977553; --lv2:#a68463; --lv3:#ae9379; --lv4:#b49e88; --lv5:#baa897;--navlv0:#4a3220;--navlv1:#79512f;--navlv2:#956d45;--navlv3:#b4885c;}
+[data-theme="neo-sakura"]{--bg:#eee2e6;--sh:#cbb9c0;--primary:#b05670;--primary-hover:#98465d;--primary-soft:#f4e6eb;--glow:rgba(176,86,112,.24);--sel:rgba(176,86,112,.16);--lv0:#8b4156; --lv1:#9e4c64; --lv2:#ad5d74; --lv3:#b47486; --lv4:#b88493; --lv5:#bd94a0;--navlv0:#72283f;--navlv1:#9c405c;--navlv2:#bd6680;--navlv3:#d68ea3;}
+[data-theme="neo-moss"]{--bg:#e2e9df;--sh:#b9c6b4;--primary:#5c7f46;--primary-hover:#4b6a39;--primary-soft:#e7efe1;--glow:rgba(92,127,70,.24);--sel:rgba(92,127,70,.16);--lv0:#5f8448; --lv1:#6e9655; --lv2:#7da465; --lv3:#8ead7a; --lv4:#99b389; --lv5:#a5b998;--navlv0:#385525;--navlv1:#587c3e;--navlv2:#799b5e;--navlv3:#99b984;}
+[data-theme="neo-mica"]{--bg:#e8e6e1;--sh:#c2beb6;--primary:#5f6773;--primary-hover:#4f5661;--primary-soft:#ece9e4;--glow:rgba(95,103,115,.22);--sel:rgba(95,103,115,.16);--lv0:#5c6470; --lv1:#6b7380; --lv2:#7a838f; --lv3:#8c929c; --lv4:#979da5; --lv5:#a3a7ae;--navlv0:#2f353e;--navlv1:#555d68;--navlv2:#767e89;--navlv3:#979fa9;}
+
+/* 字重克制：材质当主角 */
+html[data-theme^="neo"] .brand h1,
+html[data-theme^="neo"] .content-head h2,
+html[data-theme^="neo"] .card-title,
+html[data-theme^="neo"] .fnav-title,
+html[data-theme^="neo"] .vf-title{font-weight:600}
+
+/* 品牌 */
+html[data-theme^="neo"] .brand-mark{background:var(--bg);border-radius:14px;box-shadow:var(--shadow);color:var(--primary)}
+html[data-theme^="neo"] .brand h1 .ver{background:var(--bg);box-shadow:var(--inset-sm);color:var(--primary);border:none}
+
+/* 统计药丸 */
+html[data-theme^="neo"] .stat{background:var(--bg);border:none;box-shadow:var(--raised-sm);border-radius:999px}
+html[data-theme^="neo"] .stat b{color:var(--text)}
+
+/* 顶栏图标按钮 */
+html[data-theme^="neo"] .icon-btn{background:var(--bg);border:none;border-radius:14px;box-shadow:var(--shadow);color:var(--text-2)}
+html[data-theme^="neo"] .icon-btn:hover{box-shadow:var(--inset-sm);color:var(--primary);transform:none}
+
+/* 工具栏：凹陷面板 + 凹陷输入 */
+html[data-theme^="neo"] .toolbar{background:var(--bg);border:none;border-radius:24px;box-shadow:var(--inset)}
+html[data-theme^="neo"] .search input{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--inset-sm);color:var(--text)}
+html[data-theme^="neo"] .search input:focus{border-color:transparent;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .search .clear{color:var(--text-3)}
+
+/* 按钮：凸起，按下翻凹陷 */
+html[data-theme^="neo"] .btn{border:none;font-weight:600}
+html[data-theme^="neo"] .btn-primary{background:var(--primary);color:#fff;border-radius:16px;box-shadow:6px 6px 14px var(--sh),-4px -4px 10px var(--hi)}
+html[data-theme^="neo"] .btn-primary:hover{filter:none;transform:none;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .btn-ghost{background:var(--bg);color:var(--text-2);border-radius:16px;box-shadow:var(--raised-sm)}
+html[data-theme^="neo"] .btn-ghost:hover{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .btn-danger{background:var(--danger-soft);color:var(--danger);box-shadow:var(--raised-sm)}
+html[data-theme^="neo"] .on-state,
+html[data-theme^="neo"] .on-state:disabled{background:var(--bg)!important;color:var(--primary)!important;border-color:transparent!important;box-shadow:var(--inset-sm)!important;opacity:1}
+
+/* 侧栏 */
+html[data-theme^="neo"] .sidebar{background:var(--bg);border:none;border-radius:24px;box-shadow:var(--shadow)}
+html[data-theme^="neo"] .side-close{background:var(--bg);border-radius:12px;box-shadow:var(--raised-sm)}
+html[data-theme^="neo"] .side-search input{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--inset-sm);color:var(--text)}
+html[data-theme^="neo"] .side-search input:focus{border-color:transparent;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .side-pos-switch,
+html[data-theme^="neo"] .chip-view-switch{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .side-pos-switch button,
+html[data-theme^="neo"] .chip-view-switch button{background:var(--bg);border-radius:12px;box-shadow:var(--raised-sm);color:var(--text-2)}
+html[data-theme^="neo"] .side-pos-switch button.active,
+html[data-theme^="neo"] .chip-view-switch button.active{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .side-item{color:var(--text-2);border-radius:14px}
+html[data-theme^="neo"] .side-item.active{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .side-item .count{background:var(--bg);box-shadow:var(--inset-sm);color:var(--text-3)}
+html[data-theme^="neo"] .side-item.active .count{background:var(--bg);color:var(--primary)}
+html[data-theme^="neo"] .side-sep{background:var(--sh);opacity:.45}
+html[data-theme^="neo"] .tag-chip,
+html[data-theme^="neo"] .filter-chip{background:var(--bg);border:none;border-radius:999px;box-shadow:var(--raised-sm);color:var(--text-2)}
+html[data-theme^="neo"] .tag-chip:hover,
+html[data-theme^="neo"] .filter-chip:hover{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .filter-chip.active{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .filter-chip .c{background:var(--bg);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .side-title{color:var(--text-3)}
+
+/* 内容头：面包屑 / 视图切换 / 排序 */
+html[data-theme^="neo"] .crumb,
+html[data-theme^="neo"] .crumb-folder{background:var(--bg);border:none;border-radius:999px;box-shadow:var(--raised-sm);color:var(--text-2)}
+html[data-theme^="neo"] .crumb.cur,
+html[data-theme^="neo"] .crumb-folder.all,
+html[data-theme^="neo"] .crumb-folder.active{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .crumb-folder .c{background:var(--bg);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .view-switch{background:var(--bg);border:none;border-radius:999px;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .vbtn{background:var(--bg);box-shadow:var(--raised-sm);color:var(--text-2)}
+html[data-theme^="neo"] .vbtn.active{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .sort-select{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--inset-sm);color:var(--text)}
+
+/* 批量操作条 */
+html[data-theme^="neo"] .batch-bar{background:var(--bg);border:none;border-radius:18px;box-shadow:var(--inset)}
+html[data-theme^="neo"] .batch-bar input,
+html[data-theme^="neo"] .batch-bar select,
+html[data-theme^="neo"] #batchCatToggle{border:none;background:var(--bg);border-radius:12px;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .batch-bar .sel-info{color:var(--primary)}
+
+/* 卡片 */
+html[data-theme^="neo"] .card{background:var(--bg);border:none;border-radius:24px;box-shadow:var(--shadow)}
+html[data-theme^="neo"] .card:hover{transform:translateY(-3px);box-shadow:16px 16px 32px var(--sh),-12px -12px 28px var(--hi);border-color:transparent}
+html[data-theme^="neo"] .card-tag{background:var(--bg);box-shadow:var(--inset-sm);border-radius:999px;color:var(--text-2)}
+html[data-theme^="neo"] .mini-btn{background:var(--bg);border-radius:12px;box-shadow:var(--raised-sm);color:var(--text-2)}
+html[data-theme^="neo"] .mini-btn:hover{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .cbx{border:none;background:var(--bg);box-shadow:var(--inset-sm);border-radius:8px}
+html[data-theme^="neo"] .cbx.on{background:var(--primary);color:#fff;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .batch .card.selected{border-color:transparent;box-shadow:var(--inset)}
+html[data-theme^="neo"] .alt-badge{background:var(--bg);box-shadow:var(--inset-sm);color:var(--primary)}
+html[data-theme^="neo"] .card-foot .copy-link,
+html[data-theme^="neo"] .card-foot .open-link{background:transparent;border:none;border-radius:50%;box-shadow:none;color:var(--text-2)}
+html[data-theme^="neo"] .card-foot .open-link{color:var(--primary)}
+html[data-theme^="neo"] .card-foot .copy-link:hover,
+html[data-theme^="neo"] .card-foot .open-link:hover{background:transparent;box-shadow:none}
+html[data-theme^="neo"] .card-foot .copy-link:hover{color:var(--primary)}
+html[data-theme^="neo"] .check-time{color:var(--text-3)}
+
+/* 文件夹导航 */
+html[data-theme^="neo"] .vf-card{background:var(--bg);border:none;border-radius:24px;box-shadow:var(--shadow);color:var(--text)}
+html[data-theme^="neo"] .vf-card:hover{box-shadow:16px 16px 32px var(--sh),-12px -12px 28px var(--hi);border-color:transparent}
+html[data-theme^="neo"] .vf-card.active{background:var(--bg);box-shadow:var(--inset);color:var(--primary);outline:none}
+html[data-theme^="neo"] .vf-exp,
+html[data-theme^="neo"] .vf-kid-exp,
+html[data-theme^="neo"] .fs-exp,
+html[data-theme^="neo"] .fs-kid-exp{position:relative;display:flex;align-items:center;justify-content:center;padding:0;line-height:0;background:var(--bg);border:none;border-radius:50%;box-shadow:var(--raised-xs);color:var(--text-2)}
+html[data-theme^="neo"] .vf-exp svg,
+html[data-theme^="neo"] .vf-kid-exp svg,
+html[data-theme^="neo"] .fs-exp svg,
+html[data-theme^="neo"] .fs-kid-exp svg{display:block;position:absolute;left:50%;top:50%;margin:0;transform:translate(-50%,-50%)}
+html[data-theme^="neo"] .vf-exp:hover,
+html[data-theme^="neo"] .vf-exp.open,
+html[data-theme^="neo"] .fs-exp:hover,
+html[data-theme^="neo"] .fs-exp.open{background:var(--bg);color:var(--primary);box-shadow:var(--inset-xs)}
+/* 拟物主题：子/孙文件夹层级一眼可辨——名称与圆点同用 --navlv 层级色，圆点放大加底色描边 */
+html[data-theme^="neo"] .vf-kid-dot,html[data-theme^="neo"] .fs-kid-dot{width:10px;height:10px;box-shadow:0 0 0 2px var(--surface)}
+html[data-theme^="neo"] .vf-kid.d1 .vf-kid-name,html[data-theme^="neo"] .fs-kid.d1 .fs-kid-name{color:var(--navlv0)}
+html[data-theme^="neo"] .vf-kid.d2 .vf-kid-name,html[data-theme^="neo"] .fs-kid.d2 .fs-kid-name{color:var(--navlv1)}
+html[data-theme^="neo"] .vf-kid.d3 .vf-kid-name,html[data-theme^="neo"] .fs-kid.d3 .fs-kid-name{color:var(--navlv2)}
+html[data-theme^="neo"] .vf-kid.d4 .vf-kid-name,html[data-theme^="neo"] .fs-kid.d4 .fs-kid-name{color:var(--navlv3)}
+html[data-theme^="neo"] .vf-kid-exp:hover,
+html[data-theme^="neo"] .vf-kid-exp.open,
+html[data-theme^="neo"] .fs-kid-exp:hover,
+html[data-theme^="neo"] .fs-kid-exp.open{background:var(--bg);color:var(--primary);box-shadow:var(--inset-xs)}
+html[data-theme^="neo"] .vf-kid,
+html[data-theme^="neo"] .fs-kid{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--raised-sm);color:var(--text)}
+html[data-theme^="neo"] .vf-kid.active,
+html[data-theme^="neo"] .fs-kid.active{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .fs-row{background:var(--bg);border:none;border-radius:20px;box-shadow:var(--shadow);color:var(--text)}
+html[data-theme^="neo"] .fs-item.active .fs-row{background:var(--bg);box-shadow:var(--inset)}
+html[data-theme^="neo"] .fnav-sw{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .fnav-sw button{color:var(--text-2);border-radius:999px}
+html[data-theme^="neo"] .fnav-sw button.on{border-radius:999px}
+html[data-theme^="neo"] .fnav-sw button.on{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+
+/* 弹窗 */
+html[data-theme^="neo"] .modal{background:var(--bg);border-radius:28px;box-shadow:var(--shadow-lg)}
+html[data-theme^="neo"] .field input,
+html[data-theme^="neo"] .field textarea,
+html[data-theme^="neo"] .field select{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--inset-sm);color:var(--text)}
+html[data-theme^="neo"] .field input:focus,
+html[data-theme^="neo"] .field textarea:focus,
+html[data-theme^="neo"] .field select:focus{border-color:transparent;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .csel-btn{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--inset-sm);color:var(--text)}
+html[data-theme^="neo"] .csel-menu{background:var(--bg);border:none;border-radius:20px;box-shadow:var(--shadow-lg)}
+html[data-theme^="neo"] .csel-item{border-radius:14px}
+html[data-theme^="neo"] .csel-item.selected{background:var(--bg);box-shadow:var(--inset-sm);color:var(--primary)}
+html[data-theme^="neo"] .cat-pick{background:var(--bg);border:none;border-radius:18px;box-shadow:var(--inset)}
+html[data-theme^="neo"] .cat-pick .cat-node{border-radius:12px}
+html[data-theme^="neo"] .cat-pick .cat-node:hover{background:var(--bg);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .cat-pick .cat-node.sel{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .cat-pick .cat-node .count{background:var(--bg);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .cat-pick-head{background:var(--bg);border-bottom:1px solid var(--sh)}
+html[data-theme^="neo"] .tab{background:var(--bg);border:none;border-radius:999px;box-shadow:var(--raised-sm);color:var(--text-2)}
+html[data-theme^="neo"] .tab.active{background:var(--bg);color:var(--primary);box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .manage-row,
+html[data-theme^="neo"] .manage-chip{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--raised-sm);color:var(--text)}
+html[data-theme^="neo"] .text-btn{background:var(--bg);border:none;border-radius:12px;box-shadow:var(--raised-sm);color:var(--text-2)}
+html[data-theme^="neo"] .radio-row{background:var(--bg);border:none;border-radius:16px;box-shadow:var(--raised-sm)}
+html[data-theme^="neo"] .radio-row:has(input:checked){box-shadow:var(--inset-sm);background:var(--bg)}
+html[data-theme^="neo"] .note-box{background:var(--bg);box-shadow:var(--inset-sm);border:none;border-radius:16px}
+html[data-theme^="neo"] .alt-input{background:var(--bg);border:none;border-radius:12px;box-shadow:var(--inset-sm)}
+html[data-theme^="neo"] .alt-no{background:var(--bg);box-shadow:var(--inset-sm);color:var(--primary)}
+html[data-theme^="neo"] .opt-row input[type=number]{background:var(--bg);border:none;border-radius:12px;box-shadow:var(--inset-sm);text-align:center}
+
+/* 主题菜单 / 导出菜单 / 下拉：凸起面板 */
+html[data-theme^="neo"] .theme-menu,
+html[data-theme^="neo"] .export-menu{background:var(--bg);border:none;border-radius:20px;box-shadow:var(--shadow-lg)}
+html[data-theme^="neo"] .theme-menu button,
+html[data-theme^="neo"] .export-menu button{border-radius:14px}
+html[data-theme^="neo"] .theme-menu button.active{background:var(--bg);box-shadow:var(--inset-sm);color:var(--primary)}
+html[data-theme^="neo"] .theme-swatch{border:none;box-shadow:var(--raised-sm)}
+/* 色标背景全局生效，切到录像带主题时新拟物色标仍显示颜色 */
+.theme-menu .sw-neo{background:#e0e5ec}
+.theme-menu .sw-neo-warm{background:#e9e4de}
+.theme-menu .sw-neo-cool{background:#dce4e9}
+.theme-menu .sw-neo-violet{background:#e5e1ec}
+.theme-menu .sw-neo-mint{background:linear-gradient(135deg,#dfe9e6 50%,#7b5e42 50%)}
+.theme-menu .sw-neo-sakura{background:#eee2e6}
+.theme-menu .sw-neo-moss{background:#e2e9df}
+.theme-menu .sw-neo-mica{background:#e8e6e1}
+
+/* 提示 / 悬浮按钮 */
+html[data-theme^="neo"] .toast{background:var(--text);color:var(--bg);box-shadow:var(--shadow)}
+html[data-theme^="neo"] .toast.success{background:#3f8f7c;color:#fff}
+html[data-theme^="neo"] .toast.error{background:#d95858;color:#fff}
+html[data-theme^="neo"] .fab{background:var(--primary);color:#fff;border-radius:50%;box-shadow:6px 6px 14px var(--sh),-4px -4px 10px var(--hi)}
+html[data-theme^="neo"] .fab.docked{background:var(--bg);color:var(--primary);border:none;box-shadow:var(--raised-sm);border-radius:14px}
+html[data-theme^="neo"] .empty{color:var(--text-3)}
+html[data-theme^="neo"] .drawer-mask{background:rgba(61,68,81,.45)}
+
+/* 触屏：滚动时 :hover 会粘住，抵消拟物的 inset 残留；按下反馈仍由 .on-state 承担（凹陷） */
+@media(hover:none){
+  html[data-theme^="neo"] .btn-primary:hover,
+  html[data-theme^="neo"] .btn-ghost:hover,
+  html[data-theme^="neo"] .btn-danger:hover,
+  html[data-theme^="neo"] .icon-btn:hover,
+  html[data-theme^="neo"] .mini-btn:hover,
+  html[data-theme^="neo"] .vbtn:hover:not(.active),
+  html[data-theme^="neo"] .fnav-sw button:hover:not(.on),
+  html[data-theme^="neo"] .tab:hover:not(.active),
+  html[data-theme^="neo"] .tag-chip:hover,
+  html[data-theme^="neo"] .filter-chip:hover:not(.active),
+  html[data-theme^="neo"] .crumb-folder:hover:not(.active){box-shadow:var(--raised-sm);color:var(--text-2)}
+  html[data-theme^="neo"] .side-item:hover:not(.active){box-shadow:none}
+  html[data-theme^="neo"] .card:hover,
+  html[data-theme^="neo"] .vf-card:hover{transform:none;box-shadow:var(--shadow)}
+  html[data-theme^="neo"] .theme-menu button:hover{background:transparent;color:var(--text-2)}
+  html[data-theme^="neo"] .theme-menu button.active:hover{box-shadow:var(--inset-sm);color:var(--primary)}
+}
+
+/* 拟物：清除选中态残留的实色边框（覆盖原 .active 的 border-color） */
+html[data-theme^="neo"] .filter-chip.active,
+html[data-theme^="neo"] .tag-chip.active,
+html[data-theme^="neo"] .crumb.cur,
+html[data-theme^="neo"] .crumb-folder.active,
+html[data-theme^="neo"] .crumb-folder.all,
+html[data-theme^="neo"] .side-item.active,
+html[data-theme^="neo"] .vf-card.active,
+html[data-theme^="neo"] .vf-kid.active,
+html[data-theme^="neo"] .fs-kid.active,
+html[data-theme^="neo"] .vbtn.active,
+html[data-theme^="neo"] .tab.active,
+html[data-theme^="neo"] .radio-row:has(input:checked){border-color:transparent!important}
+html[data-theme^="neo"] .filter-chip.active .c{background:var(--bg);color:var(--primary)}
 </style>
 <script>
 /* 让 iOS Safari 支持 :active 按下反馈（页面存在 touchstart 监听才会触发 active 样式） */
@@ -1010,7 +1279,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
   var on=!(d&&d.ui&&d.ui.sidebar===false);
   document.documentElement.classList.add(on?'sb-on':'sb-off');
   /* 首屏就按记忆的主题给状态栏/地址栏上色，避免先闪默认色 */
-  var root=document.documentElement,th=(d&&d.ui&&d.ui.theme)||'light';
+  var root=document.documentElement,th=(d&&d.ui&&d.ui.theme)||'neo';
   var TAPE=['vhs','coast-sunset','coast-night','coast-arcade','coast-neon','coast-dawn','coast-retro','coast-green'];
   root.setAttribute('data-theme',th);
   root.setAttribute('data-tape',TAPE.indexOf(th)>=0?'1':'0');
@@ -1027,18 +1296,29 @@ document.addEventListener('touchstart',function(){},{passive:true});
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">1.8</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">1.9</span></h1></div>
     </div>
     <div class="header-actions">
       <div class="theme-wrap">
         <button class="icon-btn" id="themeBtn" title="切换页面主题"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c1 0 1.5-.8 1.5-1.5 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.8.7-1.5 1.5-1.5H16a5 5 0 005-5c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg></button>
         <div class="theme-menu" id="themeMenu">
-          <div class="theme-group">默认</div>
+          <div class="theme-group">默认 · 浅色深色</div>
           <div class="theme-grid">
             <button type="button" data-theme-val="light"><span class="theme-swatch sw-light"></span>浅色<span class="theme-check">✓</span></button>
             <button type="button" data-theme-val="dark"><span class="theme-swatch sw-dark"></span>深色<span class="theme-check">✓</span></button>
           </div>
-          <div class="theme-group">录像带<button type="button" class="glow-mini" data-glow-toggle title="霓虹光晕开关">✦ 光晕</button></div>
+          <div class="theme-group">新拟物 · 同色材质</div>
+          <div class="theme-grid">
+            <button type="button" data-theme-val="neo"><span class="theme-swatch sw-neo"></span>经典<span class="theme-check">✓</span></button>
+            <button type="button" data-theme-val="neo-warm"><span class="theme-swatch sw-neo-warm"></span>暖岩<span class="theme-check">✓</span></button>
+            <button type="button" data-theme-val="neo-cool"><span class="theme-swatch sw-neo-cool"></span>冷雾<span class="theme-check">✓</span></button>
+            <button type="button" data-theme-val="neo-violet"><span class="theme-swatch sw-neo-violet"></span>雾紫<span class="theme-check">✓</span></button>
+            <button type="button" data-theme-val="neo-mica"><span class="theme-swatch sw-neo-mica"></span>云母<span class="theme-check">✓</span></button>
+            <button type="button" data-theme-val="neo-sakura"><span class="theme-swatch sw-neo-sakura"></span>绯樱<span class="theme-check">✓</span></button>
+            <button type="button" data-theme-val="neo-moss"><span class="theme-swatch sw-neo-moss"></span>苔绿<span class="theme-check">✓</span></button>
+            <button type="button" data-theme-val="neo-mint"><span class="theme-swatch sw-neo-mint"></span>薄巧<span class="theme-check">✓</span></button>
+          </div>
+          <div class="theme-group">录像带 · 海岸霓虹 <button class="glow-mini" type="button" data-glow-toggle>◉ 光晕</button></div>
           <div class="theme-grid">
             <button type="button" data-theme-val="vhs"><span class="theme-swatch sw-vhs"></span>初代<span class="theme-check">✓</span></button>
             <button type="button" data-theme-val="coast-sunset"><span class="theme-swatch sw-coast-sunset"></span>落日<span class="theme-check">✓</span></button>
@@ -1254,7 +1534,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
       <input type="text" id="setProxyKey" placeholder="访问密钥（与 Worker 中一致）" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);outline:none;font-size:13px">
     </div>
     <div class="opt-row"><div><label>主页面模式</label><small>文件夹导航：以文件夹为首页，可逐级展开查看；网站卡片：直接平铺所有网站</small></div><select id="setHomeMode"><option value="cards">网站卡片</option><option value="folders">文件夹导航</option></select></div>
-    <div class="opt-row"><div><label>页面主题</label><small>浅色 / 深色 / 8 套录像带风格</small></div><select id="setTheme"><option value="light">浅色</option><option value="dark">深色</option><option value="vhs">初代</option><option value="coast-sunset">落日</option><option value="coast-night">夜航</option><option value="coast-arcade">街机</option><option value="coast-neon">霓虹</option><option value="coast-dawn">黎明</option><option value="coast-retro">未来</option><option value="coast-green">青绿</option></select></div>
+    <div class="opt-row"><div><label>页面主题</label><small>2 套默认 + 8 套新拟物 + 8 套录像带海岸霓虹（共 18 套）</small></div><select id="setTheme"><option value="light">浅色</option><option value="dark">深色</option><option value="neo">经典</option><option value="neo-warm">暖岩</option><option value="neo-cool">冷雾</option><option value="neo-violet">雾紫</option><option value="neo-mica">云母</option><option value="neo-sakura">绯樱</option><option value="neo-moss">苔绿</option><option value="neo-mint">薄巧</option><option value="vhs">初代</option><option value="coast-sunset">落日</option><option value="coast-night">夜航</option><option value="coast-arcade">街机</option><option value="coast-neon">霓虹</option><option value="coast-dawn">黎明</option><option value="coast-retro">未来</option><option value="coast-green">青绿</option></select></div>
     <div class="opt-row"><div><label>侧边栏停靠位置</label><small>筛选栏停靠在卡片的左侧、右侧或顶部</small></div><select id="setSidePos"><option value="left">左侧</option><option value="right">右侧</option><option value="top">顶部</option></select></div>
     <div class="opt-row"><div><label>悬浮按钮位置</label><small>可自由拖动，或固定在右上角「设置」按钮旁；点它展开/收起筛选栏</small></div><div style="display:flex;gap:8px;align-items:center"><select id="setFabDock"><option value="free">自由拖动</option><option value="header">固定右上</option></select><button class="btn btn-ghost btn-sm" id="resetFabBtn">复位</button></div></div>
     <div class="opt-row"><div><label>清除全部数据</label><small>删除所有收藏网站，不可恢复</small></div><button class="btn btn-danger btn-sm" id="clearAllBtn">清除</button></div>
@@ -1359,7 +1639,7 @@ var KEY='website_bookmark_manager_v1';
 var state={
   sites:[], categories:[], tags:[],
   settings:{timeout:10,concurrency:5,proxyUrl:'',proxyKey:''},
-  ui:{category:'all',status:'all',tag:null,sort:'manual',theme:'light',search:'',view:'mini',batch:false,selected:[],sidebar:true,sidePos:'left',chipView:'chip',manageView:'list',colSplit:{masonry:[],mini:[]},fabX:null,fabY:null,fabDock:'free',catFold:{},catInclusive:false,homeMode:'cards',fnavOpen:{},fnavSimple:false,glow:true}
+  ui:{category:'all',status:'all',tag:null,sort:'manual',theme:'neo',search:'',view:'mini',batch:false,selected:[],sidebar:true,sidePos:'left',chipView:'chip',manageView:'list',colSplit:{masonry:[],mini:[]},fabX:null,fabY:null,fabDock:'free',catFold:{},catInclusive:false,homeMode:'cards',fnavOpen:{},fnavSimple:false,glow:true}
 };
 function sampleSites(){
   var t=Date.now();
@@ -1806,7 +2086,7 @@ function render(){
     }
     box.innerHTML=h;
   })();
-  document.getElementById('sortSelect').value=state.ui.sort;
+  (function(){var _ss=document.getElementById('sortSelect');_ss.value=state.ui.sort;if(_ss.__cselBtn)cselSync(_ss)})();
   document.querySelectorAll('.vbtn').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-view')===state.ui.view)});
   var grid=document.getElementById('grid');
   grid.className='grid '+state.ui.view+(state.ui.batch?' batch':'');
@@ -1827,15 +2107,17 @@ function render(){
   if(state.ui.homeMode==='folders'&&state.ui.category==='all'&&state.ui.status==='all'&&!state.ui.tag&&!state.ui.batch&&!(state.ui.search||'').trim()){
     var chd=document.querySelector('.content-head');if(chd)chd.style.display='none';
     document.getElementById('catCrumbs').innerHTML='';
-    var vsw=document.getElementById('viewSwitch'),ss=document.getElementById('sortSelect');
-    if(vsw)vsw.style.display='none';if(ss)ss.style.display='none';
+    var vsw=document.getElementById('viewSwitch');
+    if(vsw)vsw.style.display='none';
+    setSortShow(false);
     grid.className='grid folder-nav';
     grid.innerHTML=renderFolderNav();
     return;
   }
   var chd2=document.querySelector('.content-head');if(chd2)chd2.style.display='';
-  var vsw2=document.getElementById('viewSwitch'),ss2=document.getElementById('sortSelect');
-  if(vsw2)vsw2.style.display='';if(ss2)ss2.style.display='';
+  var vsw2=document.getElementById('viewSwitch');
+  if(vsw2)vsw2.style.display='';
+  setSortShow(true);
   var arr=filtered();
   document.getElementById('countText').textContent='共 '+arr.length+' 条';
   if(!arr.length){
@@ -1861,8 +2143,8 @@ function render(){
       (s.note?'<div class="card-note">'+esc(s.note)+'</div>':'')+
       (tags?'<div class="card-tags">'+tags+'</div>':'')+
       '<div class="card-foot"><span class="check-time">'+(s.lastChecked?'检测于 '+fmtTime(s.lastChecked):'')+'</span>'+
-        '<button type="button" class="copy-link" data-act="copy" title="复制该网站网址">复制</button>'+
-        '<a class="open-link" href="'+esc(normalizeUrl(s.url))+'" target="_blank" rel="noopener noreferrer" title="在新标签页打开">打开 <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></a>'+
+        '<button type="button" class="copy-link" data-act="copy" title="复制该网站网址"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M9 9h11v11H9z"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>'+
+        '<a class="open-link" href="'+esc(normalizeUrl(s.url))+'" target="_blank" rel="noopener noreferrer" title="在新标签页打开"><svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></a>'+
       '</div>'+
       '<div class="drop-mark"></div>'+
     '</div>';
@@ -3020,9 +3302,31 @@ document.getElementById('statusList').addEventListener('click',function(e){
 document.getElementById('tagList').addEventListener('click',function(e){
   var it=e.target.closest('[data-tag]');if(!it)return;var t=it.getAttribute('data-tag');state.ui.tag=state.ui.tag===t?null:t;render();
 });
-document.getElementById('viewSwitch').addEventListener('click',function(e){
-  var b=e.target.closest('[data-view]');if(!b)return;state.ui.view=b.getAttribute('data-view');save();render();
-});
+/* 视图切换：触屏用 touchend 直接触发(消除 click 合成延迟)，桌面走 click。
+   applyView 幂等(同值直接返回)，因此 touchend 与合成 click 即使都触发也不会出错，去掉脆弱的时间戳去重。
+   触屏用手指抬起坐标 + elementFromPoint 精确定位按钮，避免 e.target 落在伪元素热区导致选错相邻按钮。 */
+(function(){
+  var vsw=document.getElementById('viewSwitch');
+  function applyView(v){
+    if(!v||v===state.ui.view)return;
+    state.ui.view=v;save();render();
+  }
+  function viewFromPoint(x,y){
+    var el=document.elementFromPoint(x,y);
+    var b=el&&el.closest?el.closest('[data-view]'):null;
+    return b?b.getAttribute('data-view'):null;
+  }
+  vsw.addEventListener('touchend',function(e){
+    var t=e.changedTouches&&e.changedTouches[0];if(!t)return;
+    var v=viewFromPoint(t.clientX,t.clientY);
+    if(v){try{e.preventDefault()}catch(_){}}
+    applyView(v);
+  },{passive:false});
+  vsw.addEventListener('click',function(e){
+    var b=e.target.closest('[data-view]');if(!b)return;
+    applyView(b.getAttribute('data-view'));
+  });
+})();
 document.getElementById('searchInput').addEventListener('input',function(e){state.ui.search=e.target.value;render()});
 document.getElementById('sideSearchInput').addEventListener('input',function(e){state.ui.search=e.target.value;render()});
 function clearAllSearch(){state.ui.search='';render()}
@@ -3054,8 +3358,9 @@ function placeFab(){
   if(fab.parentNode!==document.body)document.body.appendChild(fab);
   fab.classList.remove('docked');
   var w=window.innerWidth,h=window.innerHeight,s=fab.offsetWidth||44;
-  var x=typeof state.ui.fabX==='number'?state.ui.fabX:(state.ui.sidePos==='left'?12:(state.ui.sidePos==='right'?w-s-12:(w-s)/2));
-  var y=typeof state.ui.fabY==='number'?state.ui.fabY:(state.ui.sidePos==='top'?12:(h-s)/2);
+  /* 默认停靠右下角，避免落在左侧垂直中点压住视图切换等控件；用户手动拖过的位置(fabX/fabY)仍保留 */
+  var x=typeof state.ui.fabX==='number'?state.ui.fabX:(w-s-16);
+  var y=typeof state.ui.fabY==='number'?state.ui.fabY:(h-s-16);
   fab.style.left=Math.max(4,Math.min(w-s-4,x))+'px';
   fab.style.top=Math.max(4,Math.min(h-s-4,y))+'px';
   fab.style.transform='none';
@@ -3691,7 +3996,7 @@ function cselSync(sel){
   btn.textContent=o?o.text:'';
 }
 function cselSyncAll(){
-  ['setHomeMode','setTheme','setSidePos','setFabDock'].forEach(function(id){
+  ['setHomeMode','setTheme','setSidePos','setFabDock','sortSelect'].forEach(function(id){
     var s=document.getElementById(id);if(s)cselSync(s);
   });
 }
@@ -3737,7 +4042,15 @@ function initCsel(sel){
   };
   cselSync(sel);
 }
-['setHomeMode','setTheme','setSidePos','setFabDock'].forEach(function(id){initCsel(document.getElementById(id))});
+['setHomeMode','setTheme','setSidePos','setFabDock','sortSelect'].forEach(function(id){initCsel(document.getElementById(id))});
+/* 排序下拉显示切换：initCsel 已把原生 select 包进 .csel 容器并隐藏；显示/隐藏必须作用于容器，
+   否则 render 把 select 的 display 清空后会冒出第二个「自定义顺序」。 */
+function setSortShow(show){
+  var ss=document.getElementById('sortSelect');if(!ss)return;
+  var w=ss.parentNode;
+  if(w&&w.classList&&w.classList.contains('csel'))w.style.display=show?'':'none';
+  else ss.style.display=show?'':'none';
+}
 document.addEventListener('click',function(){
   document.querySelectorAll('.csel-menu.show').forEach(function(m){m.classList.remove('show')});
   document.querySelectorAll('.csel-btn.open').forEach(function(b){b.classList.remove('open')});
