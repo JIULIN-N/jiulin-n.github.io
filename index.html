@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1252a-->
+<!--hb:build-b1255a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1502,7 +1502,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
     返回
   </button>
   <div class="vname" id="vName"></div>
-  <button class="vmore" id="btnVOpen" aria-label="在新窗口打开" style="display:none" title="内嵌被拒时点这里">
+  <button class="vmore" id="btnVOpen" aria-label="用系统浏览器打开" style="display:none" title="内嵌被拒或大文件时点这里">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-8 8M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4"/></svg>
   </button>
   <button class="vmore vstar" id="btnVStar" aria-label="收藏" title="收藏 / 取消收藏" style="display:none">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1252a",VER_LABEL="4.2.17";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1255a",VER_LABEL="4.2.18";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -1878,6 +1878,7 @@ var HB_PART_META="__hbParts";     // 指针对象里的片数标记
 var HB_PART_GEN="__hbGen";        // 分片“代”标记：新内容先写新代号分片，全部写完再切换指针，中途失败不破坏旧数据
 var HB_PART_SEP="#hbpart#";
 var HB_BLOB_OPEN=8*1024*1024;     // 超过 8MB 的 HTML 用 Blob URL 打开（srcdoc 塞超大字符串会让 iOS WebKit 崩溃）
+var HB_BIG_CONFIRM=60*1024*1024;  // 超过 60MB 的单个 HTML 先提示用系统浏览器打开，避免内嵌因内存不足闪退
 var HB_STREAM_IMPORT=8*1024*1024;  // 超过 8MB 的 HTML 导入时不整份读进内存，改为边读边写 IndexedDB（避免导入时内存崩溃→重载回退旧版）
 function hbIsMeta(v){ return v&&typeof v==="object"&&v[HB_PART_META]>0; }
 function hbNewGen(){ return "g"+Date.now().toString(36)+Math.floor(Math.random()*1e8).toString(36); }
@@ -2253,7 +2254,7 @@ function cdbGet(key){
   })}).catch(function(){return null});
 }
 /* 大内容专用：直接流式读分片、每片转小 Blob，最后合成一个大 Blob（不做整串拼接，内存峰值最低） */
-function cdbGetBlobUrl(key){
+function cdbGetBigBlob(key){
   _blobErr="";
   return cdb().then(function(db){ return new Promise(function(res){
     try{
@@ -2262,7 +2263,7 @@ function cdbGetBlobUrl(key){
         var v=q.result;
         if(v==null){_blobErr="no-record";res(null);return}
         if(!hbIsMeta(v)){
-          try{ res(URL.createObjectURL(new Blob([v],{type:"text/html"}))) }catch(e){ _blobErr="blob";res(null) }
+          try{ res(new Blob([v],{type:"text/html"})) }catch(e){ _blobErr="blob";res(null) }
           return;
         }
         var n=v[HB_PART_META],gen=v[HB_PART_GEN]||null,parts=new Array(n),fail=false,found=0;
@@ -2287,8 +2288,8 @@ function cdbGetBlobUrl(key){
              避免「分片字符串 + 247 个小 Blob + 合成大 Blob」三份同时在内存里把 WebView 撑崩 */
           setTimeout(function(){
             try{
-              var u=URL.createObjectURL(new Blob(parts,{type:"text/html"}));
-              parts=null;res(u);
+              var b=new Blob(parts,{type:"text/html"});
+              parts=null;res(b);
             }catch(e){ parts=null;_blobErr="blob";res(null) }
           },0);
         };
@@ -2298,6 +2299,12 @@ function cdbGetBlobUrl(key){
       q.onerror=function(){_blobErr="tx";res(null)};
     }catch(e){_blobErr="tx";res(null)}
   })}).catch(function(){_blobErr="db";return null});
+}
+function cdbGetBlobUrl(key){
+  return cdbGetBigBlob(key).then(function(b){
+    if(!b)return null;
+    try{ return URL.createObjectURL(b) }catch(e){ _blobErr="blob";return null }
+  });
 }
 function cdbKeys(){
   return cdb().then(function(db){ return new Promise(function(res){
@@ -3339,9 +3346,64 @@ function hbDomBigBlobUrl(key){
     return URL.createObjectURL(new Blob(arr,{type:"text/html"}));
   }catch(e){return null}
 }
+/* 超大工具交给系统浏览器：从分片流式合成一个 HTML 文件并导出保存，
+   让上百 MB 的文档在收纳盒之外的进程渲染，避开 WebView 内嵌的内存上限。
+   iOS 上不用 navigator.share：分片读取是异步的，等文件备好时已脱离用户点击手势，
+   系统会把分享判为无权限而拒绝；直接走 <a download> 最稳，并给出「文件」App 的操作说明 */
+var _hbBigBusy=0,_hbBigTarget=null;
+function hbBigDownload(blob,fname){
+  try{
+    var u=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=u;a.download=fname;a.style.display="none";
+    document.body.appendChild(a);a.click();a.remove();
+    /* iOS 主屏 Web App 里 <a download> 常只弹出文件预览而不是静默保存，
+       保留链接 5 分钟，方便长按「存储到文件」或重新点保存 */
+    setTimeout(function(){try{URL.revokeObjectURL(u)}catch(e){}},300000);
+    openSheet("大文件已导出",
+      '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><div>已生成 <b>'+esc(fname)+'</b>。在 iPhone 上，如果页面只弹出文件预览，点右上角 <b>分享</b> →「<b>存储到文件</b>」；然后打开「文件」App，点开这份 HTML，就能用 <b>Safari（系统浏览器）</b> 打开，不再占收纳盒内存。</div></div>'+
+      '<p class="hint">如果没看到下载或预览，也可以长按下面的按钮选「存储到文件」。</p>'+
+      '<a class="btn-primary" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:8px" href="'+u+'" download="'+esc(fname)+'">保存 '+esc(fname)+'</a>',
+      '<button class="btn-primary" style="width:auto;padding:0 20px" data-act="sheet-cancel">知道了</button>');
+  }catch(e){toast("当前环境不支持导出文件，请用 Safari 打开收纳盒再试",3200)}
+}
+function hbBigFileOpen(it){
+  if(!it)return;
+  if(_hbBigBusy){toast("正在准备文件，请稍候…",1600);return}
+  _hbBigBusy=1;
+  var fname=String(it.name||"工具").replace(/[\\/:*?"<>|]/g,"_")+".html";
+  toast("正在准备 "+fname+"，请稍候…",2400);
+  var prep;
+  if(it.__hbBig){
+    try{
+      var els=document.querySelectorAll('script[data-hb-big="1"]'),arr=[];
+      for(var i=0;i<els.length;i++)if(els[i].getAttribute("data-hb-key")===it.id)arr.push(els[i].textContent||"");
+      prep=Promise.resolve(arr.length?new Blob(arr,{type:"text/html"}):null);
+    }catch(e){prep=Promise.resolve(null)}
+  }else prep=cdbGetBigBlob(it.id);
+  prep.then(function(blob){
+    _hbBigBusy=0;
+    if(!blob){toast("大文件读取失败，请重新导入一次",3000);return}
+    /* 释放当前查看器里残留的 Blob URL，给系统导出腾出内存 */
+    Object.keys(frameBlobUrls).forEach(function(k){
+      try{URL.revokeObjectURL(frameBlobUrls[k])}catch(e){} delete frameBlobUrls[k];
+    });
+    hbBigDownload(blob,fname);
+  }).catch(function(){_hbBigBusy=0;toast("准备文件失败，请重试",2600)});
+}
+function showBigOpenSheet(it){
+  var mb=((it.size||0)/1048576).toFixed(0);
+  _hbBigTarget=it.id;
+  openSheet("打开大工具（"+mb+" MB）",
+    '<p style="margin:0">「'+esc(it.name||"")+'」有 <b>'+mb+' MB</b>，在收纳盒里内嵌打开时手机内存可能撑不住而闪退回主页（<b>工具和数据不会丢</b>）。</p>'+
+    '<p class="hint" style="margin-top:8px">推荐导出成独立 HTML 文件，用系统浏览器打开；iPhone 上若只弹出文件预览，点右上角分享 →「存储到文件」，再到「文件」App 点开即可用 Safari 打开。这样收纳盒不用加载这份大文件，最稳，也不影响以后再次打开。</p>',
+    '<button class="btn-ghost" style="flex:1" data-act="hb-big-embed">仍在内嵌打开</button>'+
+    '<button class="btn-primary" style="flex:1" data-act="hb-big-sysopen">用系统浏览器打开（推荐）</button>');
+}
 function openItem(id){
   var it=DB.items.find(function(x){return x.id===id});
   if(!it){toast("找不到这个工具");return}
+  /* 上百 MB 的内嵌工具：先给出安全打开方式，避免直接内嵌被系统内存不足重启 */
+  if(it.type==="embed"&&(it.size||0)>HB_BIG_CONFIRM&&!it._forceEmbed){showBigOpenSheet(it);return}
   /* 直接打开导出的备份文件时，大工具正文在文档末尾的文本块里，按需拼成 Blob URL */
   if(it.type==="embed"&&!it.html&&!frameBlobUrls[it.id]&&it.__hbBig){
     var _ub0=hbDomBigBlobUrl(it.id);
@@ -3426,19 +3488,13 @@ function openItem(id){
     else toast("这个条目没有内容，请重新导入");
     return;
   }
-  /* 超大工具：显示「在新窗口打开」，让上百 MB 的文档在独立窗口渲染，不与收纳盒主页面争内存 */
+  /* 超大工具：右上角 ↗ 改为导出成独立 HTML 文件交给系统浏览器，
+     不再用 window.open(blob:) 在同一 WebView 进程里开新窗口（仍会内存不足） */
   var _bigEmbed=it.type==="embed"&&(it.size||0)>HB_BLOB_OPEN;
   if(_bigEmbed){
     $("#btnVOpen").style.display="grid";
-    $("#btnVOpen").title="在新窗口打开（大文件更稳）";
-    $("#btnVOpen").onclick=function(){
-      var u=frameBlobUrls[it.id];
-      if(!u){toast("内容还没准备好，请稍等再试");return}
-      try{
-        var w=window.open(u,"_blank");
-        if(!w)toast("浏览器拦截了新窗口，请允许弹窗后重试",2600);
-      }catch(e){toast("这个环境不支持新窗口打开",2600)}
-    };
+    $("#btnVOpen").title="用系统浏览器打开（大文件更稳）";
+    $("#btnVOpen").onclick=function(){hbBigFileOpen(it)};
   }else $("#btnVOpen").style.display="none";
   $("#viewer").classList.add("on");
   $("#vbar").style.display="flex";
@@ -6239,7 +6295,7 @@ function showMenu(x,y,id,ctx){
   m.innerHTML=
     '<button data-mact="open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>打开</button>'+
     
-    (!isRef?'<button data-mact="newwin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>新标签页打开</button>':'')+
+    (!isRef?'<button data-mact="newwin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>'+(it.type==="embed"&&(it.size||0)>HB_BLOB_OPEN?"用系统浏览器打开（推荐）":"新标签页打开")+'</button>':'')+
     '<button data-mact="rename"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h4L20 8l-4-4L4 16v4Z"/></svg>重命名 / 编辑</button>'+
     '<button data-mact="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6Z"/></svg>'+(it.pinned?"取消置顶":"置顶")+'</button>'+
     '<button data-mact="mine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.3.9-4.5 4.3 1 6.2-5.5-3-5.5 3 1-6.2L3 9.5l6.3-.9Z"/></svg>'+(it.mine?"移出我的工具":"加入我的工具")+'</button>'+
@@ -6312,9 +6368,12 @@ $("#menu").addEventListener("click",function(e){
     else toast("这个网站本来就没有跳新窗口的记忆",2000);
   }
   if(act==="newwin"){
-    var u=(it.type==="ref"&&it.path)?it.path:null;
-    if(u)window.open(u,"_blank","noopener");
-    else toast("内嵌工具在收纳盒内打开即可");
+    if(it.type==="embed"&&(it.size||0)>HB_BLOB_OPEN){hbBigFileOpen(it)}
+    else{
+      var u=(it.type==="ref"&&it.path)?it.path:null;
+      if(u)window.open(u,"_blank","noopener");
+      else toast("内嵌工具在收纳盒内打开即可");
+    }
   }
   if(act==="rename"){ showEdit(id) }
   if(act==="copy-svg"){
@@ -6604,7 +6663,7 @@ function showHelp(){
     '<h2>大文件工具（100MB 以上）</h2>'+
     '<ul><li><b>导入</b>：超过 8MB 的 HTML 文件会自动改为<b>边读边写、分片保存</b>（每片 512KB 分批写入），不再整份读进内存；进度提示走完才算完成，期间不要切走或锁屏；</li>'+
     '<li><b>存储空间不足</b>时会明确提示，删掉不用的超大工具腾出空间后再试；</li>'+
-    '<li><b>打开</b>：大工具用独立数据读取，第一次打开会稍慢一会儿，之后可以反复正常打开；如果卡片显示「缺内容」或提示分片不完整，<b>重新导入同一个文件一次</b>即可补齐（同名同大小会复用原卡片，不用先删）；上百 MB 的单个文件在手机上接近内存上限，若某次点开直接闪退回主页（不是内容损坏），先关掉后台其他 App 再试，或点查看器右上角 <b>↗</b> 在独立新窗口打开；</li>'+
+    '<li><b>打开</b>：大工具用独立数据读取，第一次打开会稍慢一会儿，之后可以反复正常打开；如果卡片显示「缺内容」或提示分片不完整，<b>重新导入同一个文件一次</b>即可补齐（同名同大小会复用原卡片，不用先删）；上百 MB 的单个文件在手机上接近内存上限，点开时会先问你要不要<b>用系统浏览器打开</b>：推荐选它，会把工具导出成独立 HTML 文件；iPhone 上若只弹出文件预览，点右上角分享 →「存储到文件」，再到「文件」App 点开即可用 Safari（系统浏览器）打开，最稳且不占收纳盒内存；想继续内嵌也可以选「仍在内嵌打开」，若某次点开闪退回主页（不是内容损坏，工具和数据都在），先关掉后台其他 App 再试，或点卡片 ⋯ 菜单 / 查看器右上角 <b>↗</b> 导出后用系统浏览器打开；</li>'+
     '<li><b>备份</b>：大工具会随备份一起导出和恢复，导出 / 恢复都有进度提示，等完成再离开页面。</li></ul>'+
     '<h2>页面还是旧版本 / 清理缓存</h2>'+
     '<ul><li>正常情况下更新后会自动用上新版，<b>不需要</b>每次手动清理；</li>'+
@@ -6968,6 +7027,14 @@ if(t.closest('[data-act="exp-pack-box"]')){doSelExportPack();return}
   if(!btn)return;
   var act=btn.getAttribute("data-act");
   switch(act){
+    case "hb-big-sysopen": {
+      var _bt=DB.items.find(function(x){return x.id===_hbBigTarget});
+      closeSheet(); if(_bt)hbBigFileOpen(_bt); break;
+    }
+    case "hb-big-embed": {
+      var _bt2=DB.items.find(function(x){return x.id===_hbBigTarget});
+      closeSheet(); if(_bt2){_bt2._forceEmbed=1;openItem(_bt2.id);} break;
+    }
     case "add": showAddSheet(); break;
     case "mine-off": closeMinePage(); break;
     case "pick-file": $("#filePick").click(); break;
@@ -8651,7 +8718,9 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
- {id:"4.2.17",title:"4.2.17版本更新通知",date:"12月27日",body:
+ {id:"4.2.18",title:"4.2.18版本更新通知",date:"12月27日",body:
+  '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><div><b>上百 MB 的大工具改用系统浏览器打开：</b>超过 <b>60MB</b> 的内嵌工具点开时会先问你打开方式，推荐选「<b>用系统浏览器打开</b>」——它会把工具从分片里流式导出成一个独立 HTML 文件，iPhone 上若只弹出文件预览，点右上角 <b>分享 →「存储到文件」</b>，再到「文件」App 点开就能用 <b>Safari（系统浏览器）</b> 打开，<b>收纳盒不用再加载这份大文件</b>，不会再因内存不足闪退回主页。卡片 ⋯ 菜单里的「新标签页打开」和查看器右上角 <b>↗</b> 也一并改成了这个导出入口；想继续内嵌也可以选「仍在内嵌打开」。闪退回主页只是手机内存不够，<b>工具和分组都不会丢，不用重新导入</b>。</div></div>'},
+ {id:"4.2.16",title:"4.2.16版本更新通知",date:"12月19日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>大文件工具导入：</b>超过 8MB 的 HTML 会改成<b>边读边写、分片保存</b>（每片 512KB），后台按片存进设备，不再整份塞进内存；之前「内容缓存失败」和分片变成 <b>0/N</b> 的问题都已修好。打开大工具时改用独立数据读取，第一次打开正常，<b>关掉再开也能正常打开</b>。之前没存成功、或卡片显示「缺内容 / 分片不完整」的大工具，<b>重新导入同一个文件一次</b>即可恢复，不用先删除旧卡片。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>导出备份不再闪退回主页：</b>以前导出会把所有工具正文整份拼成一条字符串，手机内存撑不住就会闪退重载。现在导出改为<b>流式生成</b>：大正文从分片里逐块读出，直接写进备份文件，不再整串过内存，带超大工具也能正常导出；导入大备份也同样是边读边写、不再闪退。<b>导出 / 恢复大备份时请留在页面等进度提示走完</b>，不要切走或锁屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/></svg><div><b>旧版本导出的 HTML 备份也能直接导入：</b>以前导出的备份把大工具正文整段内联在数据里，以前遇到上百 MB 会因为一次读进内存而失败；现在改为<b>流式解析</b>——只读工具的名称、备注、分组等小信息，大正文在导入时边解码边分片写回，<b>整份备份再大也能直接恢复</b>，不用重新导出旧备份。小备份（8MB 以下）本来就照常导入，这次没有改动。</div></div>'+
@@ -8951,7 +9020,7 @@ setTimeout(function(){
     localStorage.removeItem("hb.bigopen");
     var o=JSON.parse(raw);
     if(!o||Date.now()-(o.t||0)>120000)return;
-    toast("上次打开大文件时页面被系统重启（内存不足）。可点查看器右上角 ↗ 在新窗口打开，或先关掉其他 App 再试",4600);
+    toast("上次打开大文件时页面被系统重启（内存不足）。可点卡片 ⋯ 菜单或查看器右上角 ↗ 导出成 HTML 文件，用系统浏览器打开（数据不会丢）",5000);
   }catch(e){}
 },1000);
 
