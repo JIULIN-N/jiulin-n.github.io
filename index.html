@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<!--hb:build-b1250a-->
+<!--hb:build-b1252a-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
@@ -1748,7 +1748,7 @@ html[data-theme="dark"] .toast,body.dark .toast{background:color-mix(in srgb,#ee
 "use strict";
 
 /* ---------------------- 诊断：版本号 + 错误显示条 ---------------------- */
-var APP_VER="v4",BUILD_ID="b1250a",VER_LABEL="4.2.16";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
+var APP_VER="v4",BUILD_ID="b1252a",VER_LABEL="4.2.17";/* VER_LABEL：页面对外显示版本号；BUILD_ID 为内部构建标识（版本检测/通知匹配用），改版时同步递增 */
 window.__hbver=APP_VER;
 function showErrBar(msg){
   try{
@@ -2281,9 +2281,16 @@ function cdbGetBlobUrl(key){
           }
         };
         tx2.oncomplete=function(){
-          if(fail){_blobErr="blob";res(null);return}
-          if(found<n){_blobErr="parts "+found+"/"+n;res(null);return}
-          try{ res(URL.createObjectURL(new Blob(parts,{type:"text/html"}))) }catch(e){ _blobErr="blob";res(null) }
+          if(fail){parts=null;_blobErr="blob";res(null);return}
+          if(found<n){parts=null;_blobErr="parts "+found+"/"+n;res(null);return}
+          /* 先让出主线程一帧：游标读片时会产生大量临时字符串，等 GC 有机会回收后再合成大 Blob，
+             避免「分片字符串 + 247 个小 Blob + 合成大 Blob」三份同时在内存里把 WebView 撑崩 */
+          setTimeout(function(){
+            try{
+              var u=URL.createObjectURL(new Blob(parts,{type:"text/html"}));
+              parts=null;res(u);
+            }catch(e){ parts=null;_blobErr="blob";res(null) }
+          },0);
         };
         tx2.onerror=function(){_blobErr="tx";res(null)};
         tx2.onabort=function(){_blobErr="tx";res(null)};
@@ -3283,6 +3290,10 @@ function loadFrame(it){
   if(it.type==="embed"&&frameBlobUrls[it.id]){
     f.removeAttribute("srcdoc");
     f.src=frameBlobUrls[it.id];
+    /* 记录「正在打开大文件」：正常关闭/离开会清掉，若页面被系统重启则说明内存不足崩溃过 */
+    if((it.size||0)>HB_BLOB_OPEN){
+      try{ localStorage.setItem("hb.bigopen",JSON.stringify({id:it.id,t:Date.now()})) }catch(e){}
+    }
     return true;
   }
   if(it.type==="embed"&&it.html){
@@ -3352,6 +3363,10 @@ function openItem(id){
           render();
           return;
         }
+        /* 释放其他工具残留的 Blob URL，给这一个上百 MB 的文件腾出内存 */
+        Object.keys(frameBlobUrls).forEach(function(k){
+          if(k!==it.id){ try{URL.revokeObjectURL(frameBlobUrls[k])}catch(e){} delete frameBlobUrls[k]; }
+        });
         it._missing=0;frameBlobUrls[it.id]=u;openItem(id);
       });
       return;
@@ -3411,7 +3426,20 @@ function openItem(id){
     else toast("这个条目没有内容，请重新导入");
     return;
   }
-  $("#btnVOpen").style.display="none";
+  /* 超大工具：显示「在新窗口打开」，让上百 MB 的文档在独立窗口渲染，不与收纳盒主页面争内存 */
+  var _bigEmbed=it.type==="embed"&&(it.size||0)>HB_BLOB_OPEN;
+  if(_bigEmbed){
+    $("#btnVOpen").style.display="grid";
+    $("#btnVOpen").title="在新窗口打开（大文件更稳）";
+    $("#btnVOpen").onclick=function(){
+      var u=frameBlobUrls[it.id];
+      if(!u){toast("内容还没准备好，请稍等再试");return}
+      try{
+        var w=window.open(u,"_blank");
+        if(!w)toast("浏览器拦截了新窗口，请允许弹窗后重试",2600);
+      }catch(e){toast("这个环境不支持新窗口打开",2600)}
+    };
+  }else $("#btnVOpen").style.display="none";
   $("#viewer").classList.add("on");
   $("#vbar").style.display="flex";
   $("#vName").textContent=it.name;
@@ -3427,8 +3455,9 @@ function openItem(id){
   if(_pill)_pill.style.visibility="hidden";
   currentId=id;
   syncVStar();
-  it.lastOpen=Date.now();
-  save();
+  /* 超大工具打开时不跑 save()：它会并发触发全库键扫描和 IndexedDB 事务，
+     与 iframe 解析上百 MB 文档争抢内存/IO，容易把 WebView 撑崩；也不写 lastOpen */
+  if(!_bigEmbed){ it.lastOpen=Date.now(); save(); }
   /* 超大工具不写 #tool= 历史记录：它容易崩溃，写进历史会让崩溃恢复后的地址又带回它 */
   if(!(it.type==="embed"&&(it.size||0)>HB_BLOB_OPEN)){
     try{history.pushState({boxViewer:id},"","#"+"tool="+encodeURIComponent(id))}catch(e){}
@@ -3463,6 +3492,7 @@ function openNested(it){
 }
 function closeViewer(skipHistory){
   if(currentId===null&&nestedItem===null)return;
+  try{ localStorage.removeItem("hb.bigopen") }catch(e){}
   var f=$("#frame");
   f.removeAttribute("srcdoc");
   f.src="about:blank";
@@ -6574,7 +6604,7 @@ function showHelp(){
     '<h2>大文件工具（100MB 以上）</h2>'+
     '<ul><li><b>导入</b>：超过 8MB 的 HTML 文件会自动改为<b>边读边写、分片保存</b>（每片 512KB 分批写入），不再整份读进内存；进度提示走完才算完成，期间不要切走或锁屏；</li>'+
     '<li><b>存储空间不足</b>时会明确提示，删掉不用的超大工具腾出空间后再试；</li>'+
-    '<li><b>打开</b>：大工具用独立数据读取，第一次打开会稍慢一会儿，之后可以反复正常打开；如果卡片显示「缺内容」或提示分片不完整，<b>重新导入同一个文件一次</b>即可补齐（同名同大小会复用原卡片，不用先删）；</li>'+
+    '<li><b>打开</b>：大工具用独立数据读取，第一次打开会稍慢一会儿，之后可以反复正常打开；如果卡片显示「缺内容」或提示分片不完整，<b>重新导入同一个文件一次</b>即可补齐（同名同大小会复用原卡片，不用先删）；上百 MB 的单个文件在手机上接近内存上限，若某次点开直接闪退回主页（不是内容损坏），先关掉后台其他 App 再试，或点查看器右上角 <b>↗</b> 在独立新窗口打开；</li>'+
     '<li><b>备份</b>：大工具会随备份一起导出和恢复，导出 / 恢复都有进度提示，等完成再离开页面。</li></ul>'+
     '<h2>页面还是旧版本 / 清理缓存</h2>'+
     '<ul><li>正常情况下更新后会自动用上新版，<b>不需要</b>每次手动清理；</li>'+
@@ -8621,7 +8651,7 @@ setTimeout(function(){
 },3000);
 /* 站点通知：最新一条弹一次，所有版本更新通知存档在顶栏 ✉ 信件图标里随时翻看 */
 var NOTICES=[
- {id:"4.2.16",title:"4.2.16版本更新通知",date:"12月19日",body:
+ {id:"4.2.17",title:"4.2.17版本更新通知",date:"12月27日",body:
   '<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>大文件工具导入：</b>超过 8MB 的 HTML 会改成<b>边读边写、分片保存</b>（每片 512KB），后台按片存进设备，不再整份塞进内存；之前「内容缓存失败」和分片变成 <b>0/N</b> 的问题都已修好。打开大工具时改用独立数据读取，第一次打开正常，<b>关掉再开也能正常打开</b>。之前没存成功、或卡片显示「缺内容 / 分片不完整」的大工具，<b>重新导入同一个文件一次</b>即可恢复，不用先删除旧卡片。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><div><b>导出备份不再闪退回主页：</b>以前导出会把所有工具正文整份拼成一条字符串，手机内存撑不住就会闪退重载。现在导出改为<b>流式生成</b>：大正文从分片里逐块读出，直接写进备份文件，不再整串过内存，带超大工具也能正常导出；导入大备份也同样是边读边写、不再闪退。<b>导出 / 恢复大备份时请留在页面等进度提示走完</b>，不要切走或锁屏。</div></div>'+
   '<div class="note" style="margin-top:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/></svg><div><b>旧版本导出的 HTML 备份也能直接导入：</b>以前导出的备份把大工具正文整段内联在数据里，以前遇到上百 MB 会因为一次读进内存而失败；现在改为<b>流式解析</b>——只读工具的名称、备注、分组等小信息，大正文在导入时边解码边分片写回，<b>整份备份再大也能直接恢复</b>，不用重新导出旧备份。小备份（8MB 以下）本来就照常导入，这次没有改动。</div></div>'+
@@ -8910,6 +8940,20 @@ function siteNotice(){
   },600);
 }
 siteNotice();
+
+/* 大文件打开被系统重启（内存不足）后的明确提示：正常关闭查看器或离开页面都会清掉标记，
+   只有 WebView 进程被杀掉时标记才会残留到下一次启动 */
+window.addEventListener("beforeunload",function(){ try{localStorage.removeItem("hb.bigopen")}catch(e){} });
+setTimeout(function(){
+  try{
+    var raw=localStorage.getItem("hb.bigopen");
+    if(!raw)return;
+    localStorage.removeItem("hb.bigopen");
+    var o=JSON.parse(raw);
+    if(!o||Date.now()-(o.t||0)>120000)return;
+    toast("上次打开大文件时页面被系统重启（内存不足）。可点查看器右上角 ↗ 在新窗口打开，或先关掉其他 App 再试",4600);
+  }catch(e){}
+},1000);
 
 // 调试句柄：控制台排查用户问题用
 window.__hb={DB:DB,save:save,hydrate:hydrate,cdbAll:cdbAll,buildSelfContained:buildSelfContained,render:render,setView:setView,viewMode:viewMode,openBoxPage:openBoxPage,renderBoxPage:renderBoxPage,openItem:openItem,buildProgressDoc:buildProgressDoc,NOTICES:NOTICES,svgAutoType:svgAutoType,svgKind:svgKind,importSvgFiles:importSvgFiles,toggleStar:toggleStar,renderPgPage:renderPgPage,renderStarPage:renderStarPage,renderIconPage:renderIconPage,extPackName:extPackName,pgState:pgState,iconState:iconState,showGroupFilter:showGroupFilter,showSvgImport:showSvgImport,showScopeSheet:showScopeSheet,svgGuessScope:svgGuessScope,showNoticeDetail:(typeof showNoticeDetail==="function")?showNoticeDetail:null};
