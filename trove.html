@@ -1321,6 +1321,19 @@ html[data-theme="liquid-glass"] :is(.theme-menu,.export-menu,.csel-menu,.cat-pic
 html[data-theme="liquid-glass"] :is(.theme-menu,.export-menu,.csel-menu,.cat-pick,.sidebar,.batch-bar,.mask) *,
 html[data-theme="frosted-glass"] :is(.theme-menu,.export-menu,.csel-menu,.cat-pick,.sidebar,.batch-bar,.mask),
 html[data-theme="frosted-glass"] :is(.theme-menu,.export-menu,.csel-menu,.cat-pick,.sidebar,.batch-bar,.mask) *{text-shadow:none!important}
+/* 浅色实底浮层内文字色固定为玻璃主题深色，不跟随主界面自定义字体色（否则浅色字在弹窗白底输入框里会变白字看不清）；
+   同时在容器上重设 --text/--text-2/--text-3，覆盖用 var(--text) 的控件，color 覆盖靠继承的 input/textarea */
+html[data-theme="liquid-glass"] :is(.theme-menu,.export-menu,.csel-menu,.cat-pick,.sidebar,.batch-bar,.mask),
+html[data-theme="frosted-glass"] :is(.theme-menu,.export-menu,.csel-menu,.cat-pick,.sidebar,.batch-bar,.mask){
+  color:#16202e;--text:#16202e;--text-2:#43536b;--text-3:#6c7c94
+}
+/* 主界面保持统一自定义字色：浅白底上的文字已有 --fg-shadow 深色轮廓；
+   SVG 描边不受 text-shadow 影响，补同强度 drop-shadow 让右上角等白底按钮的白色图标也可辨认。
+   浅色实底浮层内图标不需要轮廓，显式排除 */
+html[data-theme="liquid-glass"] .app svg.icon,
+html[data-theme="frosted-glass"] .app svg.icon{filter:var(--fg-icon-shadow,none)}
+html[data-theme="liquid-glass"] :is(.theme-menu,.export-menu,.csel-menu,.cat-pick,.sidebar,.batch-bar,.mask) svg,
+html[data-theme="frosted-glass"] :is(.theme-menu,.export-menu,.csel-menu,.cat-pick,.sidebar,.batch-bar,.mask) svg{filter:none!important}
 /* 根背景兜底：iOS 滚动回弹、玻璃重绘间隙不露黑 */
 html[data-theme="liquid-glass"],
 html[data-theme="frosted-glass"]{background:#e9eff7;overflow-x:hidden;overflow-x:clip}
@@ -1339,14 +1352,14 @@ html[data-theme="frosted-glass"] .drawer-mask{background:rgba(232,240,250,.10);b
 /* 侧栏不参与 WebGL 玻璃层，避免 .lg-glass 的 position:relative/overflow:hidden 破坏抽屉定位与滚动 */
 html[data-theme="liquid-glass"] .sidebar,
 html[data-theme="frosted-glass"] .sidebar{
-  background:rgba(248,251,255,.86);backdrop-filter:blur(12px) saturate(1.15);-webkit-backdrop-filter:blur(12px) saturate(1.15);
+  background:rgba(248,251,255,.86);backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.15);-webkit-backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.15);
   border:1px solid rgba(255,255,255,.7)
 }
 /* 移动端点开侧栏时：抽屉面板足够清晰，不透出主页面内容造成串影 */
 @media(max-width:860px){
   html[data-theme="liquid-glass"] .sidebar,
   html[data-theme="frosted-glass"] .sidebar{
-    background:rgba(248,251,255,.96);backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);
+    background:rgba(248,251,255,.96);backdrop-filter:blur(var(--lg-frost-blur-strong,18px)) saturate(1.15);-webkit-backdrop-filter:blur(var(--lg-frost-blur-strong,18px)) saturate(1.15);
     border:1px solid rgba(255,255,255,.75);box-shadow:0 12px 36px rgba(20,26,38,.14)
   }
 }
@@ -1356,24 +1369,24 @@ html[data-theme="frosted-glass"] .sidebar{
 html[data-theme="liquid-glass"] .toolbar{
   position:relative;z-index:13;overflow:visible;
   background:linear-gradient(155deg,rgba(255,255,255,.36),rgba(255,255,255,.14) 42%,rgba(255,255,255,.24));
-  backdrop-filter:blur(6px) saturate(1.22);-webkit-backdrop-filter:blur(6px) saturate(1.22);
+  backdrop-filter:blur(var(--lg-frost-blur-mid,6px)) saturate(1.22);-webkit-backdrop-filter:blur(var(--lg-frost-blur-mid,6px)) saturate(1.22);
   border:1px solid rgba(255,255,255,.62);
   box-shadow:var(--shadow),inset 0 1.5px 1px rgba(255,255,255,.8),inset 0 -1px 1px rgba(20,26,38,.05)
 }
 /* 批量管理编辑条、各类弹窗：不参与 WebGL，保留 sticky 定位、内部下拉与滚动 */
 html[data-theme="liquid-glass"] .batch-bar,
 html[data-theme="frosted-glass"] .batch-bar{
-  background:rgba(248,251,255,.88);backdrop-filter:blur(12px) saturate(1.15);-webkit-backdrop-filter:blur(12px) saturate(1.15);
+  background:rgba(248,251,255,.88);backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.15);-webkit-backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.15);
   border:1px solid rgba(255,255,255,.72);box-shadow:var(--shadow)
 }
 html[data-theme="liquid-glass"] .modal,
 html[data-theme="frosted-glass"] .modal{
-  background:rgba(249,252,255,.96);backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);
+  background:rgba(249,252,255,.96);backdrop-filter:blur(var(--lg-frost-blur-strong,18px)) saturate(1.15);-webkit-backdrop-filter:blur(var(--lg-frost-blur-strong,18px)) saturate(1.15);
   border:1px solid rgba(255,255,255,.75);box-shadow:var(--shadow-lg)
 }
 html[data-theme="liquid-glass"] #setMask .modal-foot,
 html[data-theme="frosted-glass"] #setMask .modal-foot{
-  background:rgba(249,252,255,.96);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)
+  background:rgba(249,252,255,.96);backdrop-filter:blur(var(--lg-frost-blur-strong,18px));-webkit-backdrop-filter:blur(var(--lg-frost-blur-strong,18px))
 }
 /* 液态玻璃外壳：折射 canvas 铺底(z-index:-1)，内容浮于其上；投影负责悬浮感 */
 html[data-theme="liquid-glass"] .lg-glass{position:relative;isolation:isolate;overflow:hidden;background:transparent!important;border:1px solid rgba(255,255,255,.42);box-shadow:var(--shadow)}
@@ -1391,15 +1404,16 @@ html[data-theme="liquid-glass"] .lg-glass-fb{
 html[data-theme="frosted-glass"] .lg-glass-fb,
 html[data-theme="frosted-glass"] .lg-glass{
   background:linear-gradient(135deg,rgba(255,255,255,.38),rgba(255,255,255,.14));
-  backdrop-filter:blur(var(--lg-frost-blur,16px)) saturate(1.4);-webkit-backdrop-filter:blur(var(--lg-frost-blur,16px)) saturate(1.4);
+  backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.4);-webkit-backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.4);
   border:1px solid rgba(255,255,255,.6);
   box-shadow:0 7px 18px rgba(20,26,38,.105),0 2px 5px rgba(20,26,38,.035),
              inset 0 1px 1px rgba(255,255,255,.75),inset 1px 1px 0 rgba(255,255,255,.45)
 }
 /* 顶部栏：轻量清透玻璃 */
 /* 层级高于工具栏(13)与批量编辑条(12)，主题弹窗不再被编辑区压住；低于抽屉(45)与弹窗遮罩(50) */
-html[data-theme="liquid-glass"] .header{background:rgba(255,255,255,.12);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);border-bottom:1px solid rgba(255,255,255,.5);margin:0 -24px;padding:18px 24px 14px;position:relative;z-index:20}
-html[data-theme="frosted-glass"] .header{background:rgba(255,255,255,.28);backdrop-filter:blur(var(--lg-frost-blur,16px)) saturate(1.35);-webkit-backdrop-filter:blur(var(--lg-frost-blur,16px)) saturate(1.35);border-bottom:1px solid rgba(255,255,255,.45);margin:0 -24px;padding:18px 24px 14px;position:relative;z-index:20}
+html[data-theme="liquid-glass"] .header{background:rgba(255,255,255,.12);backdrop-filter:blur(var(--lg-frost-blur-soft,3px));-webkit-backdrop-filter:blur(var(--lg-frost-blur-soft,3px));border-bottom:1px solid rgba(255,255,255,.5);margin:0 -24px;padding:18px 24px 14px;position:relative;z-index:20}
+html[data-theme="frosted-glass"] .header{background:rgba(255,255,255,.28);backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.35);-webkit-backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.35);border-bottom:1px solid rgba(255,255,255,.45);margin:0 -24px;padding:18px 24px 14px;position:relative;z-index:20}
+html[data-theme="frosted-glass"] .toolbar{backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.3);-webkit-backdrop-filter:blur(var(--lg-frost-blur,12px)) saturate(1.3)}
 /* 移动端玻璃主题 header 负边距与 .app 的 14px 内边距对齐，消除横滑 */
 @media(max-width:860px){
   html[data-theme="liquid-glass"] .header,
@@ -1596,7 +1610,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">2.2</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">2.3</span></h1></div>
     </div>
     <div class="header-actions">
       <div class="theme-wrap">
@@ -4791,7 +4805,14 @@ var LiquidGlass=(function(){
   }
   var lastTheme='',paused=false;
   function applyFrostBlur(){
-    try{document.documentElement.style.setProperty('--lg-frost-blur',glassBlur()+'px')}catch(e){}
+    try{
+      var n=glassBlur(),r=document.documentElement.style;
+      /* 框内模糊滑轨统一驱动所有玻璃层；各区域按比例派生，默认 n=12 时等于原写死值 */
+      r.setProperty('--lg-frost-blur',n+'px');
+      r.setProperty('--lg-frost-blur-soft',Math.round(n*0.25)+'px');
+      r.setProperty('--lg-frost-blur-mid',Math.round(n*0.5)+'px');
+      r.setProperty('--lg-frost-blur-strong',Math.round(n*1.5)+'px');
+    }catch(e){}
   }
   function pause(){paused=true;if(raf){cancelAnimationFrame(raf);raf=0}if(bgResizeTimer){clearTimeout(bgResizeTimer);bgResizeTimer=0}}
   function resume(){paused=false;schedule()}
@@ -5041,6 +5062,8 @@ var LiquidFg=(function(){
     root.style.setProperty('--fg-shadow',light?
       '0 1px 2px rgba(10,16,28,.62),0 0 6px rgba(10,16,28,.34)':
       '0 1px 2px rgba(255,255,255,.72),0 0 6px rgba(255,255,255,.42)');
+    root.style.setProperty('--fg-icon-shadow',light?
+      'drop-shadow(0 1px 2px rgba(10,16,28,.85)) drop-shadow(0 0 4px rgba(10,16,28,.5))':'none');
   }
   function apply(hex){
     if(!/^#[0-9a-f]{6}$/i.test(hex||''))hex=DEF;
@@ -5054,7 +5077,7 @@ var LiquidFg=(function(){
     syncUI();
   }
   function toggle(hex){if(custom&&cur===hex.toLowerCase())reset();else apply(hex)}
-  function clear(){['--lg-fg','--text','--text-2','--text-3','--ver','--fg-shadow'].forEach(function(k){root.style.removeProperty(k)})}
+  function clear(){['--lg-fg','--text','--text-2','--text-3','--ver','--fg-shadow','--fg-icon-shadow'].forEach(function(k){root.style.removeProperty(k)})}
   function syncUI(){
     var inp=document.getElementById('lgFgInput');if(inp)inp.value=cur;
     document.querySelectorAll('.lg-fg-dot').forEach(function(d){
