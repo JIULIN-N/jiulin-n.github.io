@@ -1610,7 +1610,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">2.4</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">2.5</span></h1></div>
     </div>
     <div class="header-actions">
       <div class="theme-wrap">
@@ -3591,7 +3591,7 @@ document.getElementById('grid').addEventListener('click',function(e){
   var ff=e.target.closest('[data-ffold]');
   if(ff){var fk=ff.getAttribute('data-ffold');state.ui.fnavOpen[fk]=!state.ui.fnavOpen[fk];save();render();return}
   var fo=e.target.closest('[data-fopen]');
-  if(fo){state.ui.category=fo.getAttribute('data-fopen');state.ui.catInclusive=!!fnavChildren(fo.getAttribute('data-fopen')).length;render();return}
+  if(fo){state.ui.category=fo.getAttribute('data-fopen');state.ui.catInclusive=false;render();return}
   var card=e.target.closest('.card');if(!card)return;
   var id=card.getAttribute('data-id');
   var btn=e.target.closest('[data-act]');
