@@ -1610,7 +1610,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">2.3</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">2.4</span></h1></div>
     </div>
     <div class="header-actions">
       <div class="theme-wrap">
@@ -1902,6 +1902,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
       <label class="radio-row"><input type="radio" name="dupMode" value="skip" checked><span><b>跳过重复</b> — 保留现有网站，不导入重复项（推荐）</span></label>
       <label class="radio-row"><input type="radio" name="dupMode" value="overwrite"><span><b>覆盖现有</b> — 用导入数据替换同网址网站，分类等以导入文件为准</span></label>
       <label class="radio-row"><input type="radio" name="dupMode" value="keep"><span><b>全部保留</b> — 重复网址也导入，保留两份</span></label>
+      <label class="radio-row"><input type="checkbox" id="dupKeepCat"><span><b>保留文件内分类</b> — 不勾选则全部归入「未分类」，不按文件内分类单独建文件夹</span></label>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" id="dupCancel">关闭</button>
@@ -1915,10 +1916,11 @@ document.addEventListener('touchstart',function(){},{passive:true});
 <div class="mask" id="extractMask">
   <div class="modal" style="max-width:640px">
     <h3>识别到 <span id="extTotal">0</span> 个网址</h3>
-    <p class="desc" id="extDesc">已从文件中提取到以下网址，勾选需要导入的项，可修改名称并指定分类。标红且默认不勾选的是已存在的重复项，只导入新项即可避免重复。若清单带有分类，会按文件内的分类自动归类。</p>
+    <p class="desc" id="extDesc">已从文件中提取到以下网址，勾选需要导入的项，可修改名称并指定分类。标红且默认不勾选的是已存在的重复项，只导入新项即可避免重复。默认全部归入下方所选分类（未分类），不会按文件内分类单独建文件夹；如需保留原分类可勾选「保留文件内分类」。</p>
     <div class="ext-bar">
       <label><input type="checkbox" id="extSelectAll" checked> 全选</label>
       <select id="extCategory"><option value="未分类">导入到：未分类</option></select>
+      <label><input type="checkbox" id="extKeepCat"> 保留文件内分类</label>
       <span class="ext-count" id="extCount">已选 0 个</span>
     </div>
     <div class="ext-list" id="extList"></div>
@@ -2043,6 +2045,8 @@ function save(){
 /* ============ 工具函数 ============ */
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function normalizeUrl(u){u=String(u||'').trim();if(!u)return '';if(!/^https?:\/\//i.test(u))u='https://'+u;return u}
+/* 容忍不带协议的域名写法（如 rakugakiicon.com、www.example.com/path），非域名返回空 */
+function fixUrl(u){u=String(u||'').trim();if(!u)return '';if(/^https?:\/\//i.test(u))return normalizeUrl(u);if(/^(?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+(?:\/[^\s]*)?$/i.test(u))return normalizeUrl('https://'+u);return ''}
 function getDomain(u){try{return new URL(normalizeUrl(u)).hostname.replace(/^www\./,'')}catch(e){return String(u).replace(/^https?:\/\//i,'').split('/')[0]}}
 function fmtTime(ts){
   if(!ts)return '';
@@ -3886,6 +3890,10 @@ function extractUrls(text){
   // 无协议但以 www. 开头的网址
   var re2=/(^|[\s\(（\[【"'])www\.[a-z0-9][^\s<>"'（）【】《》，,、；;：:！!？?\]}]*/gi;
   while((m=re2.exec(text)))add('https://'+m[0].trim());
+  // 无协议的裸域名（如 rakugakiicon.com），排除文件后缀与纯版本号
+  var re3=/(^|[\s\(（\[【"':：、，,=-])((?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+(?:\/[^\s<>"'（）【】《》，,、；;：:！!？?\]}]*)?)/gi,m3;
+  var badExt=/\.(js|css|png|jpe?g|gif|svg|webp|pdf|zip|html?|json|md|txt|mp4|mp3|docx?|xlsx?)$/i;
+  while((m3=re3.exec(text))){var cand=m3[2];if(!badExt.test(cand)&&!/^v?\d+(\.\d+)+$/i.test(cand))add(cand)}
   return out;
 }
 /* 解析「收纳盒」式清单：【分类 / 子分类】（N） + ★ 名称 + ↳ 网址 -> [{name,url,category}] */
@@ -4022,11 +4030,11 @@ function parseCatalogCsv(text){
   var out=[];
   for(var r=1;r<rows.length;r++){
     var row=rows[r];if(!row||!row.length)continue;
-    var u=String(row[iUrl]||'').trim();if(!/^https?:\/\//i.test(u))continue;
+    var u=fixUrl(row[iUrl]);if(!u)continue;
     var st=iStat>=0?String(row[iStat]||'').trim():'';
     var status=/不可访问|失效|打不开|error/i.test(st)?'error':(/可访问|正常|ok/i.test(st)?'ok':'unchecked');
     var alts=[];
-    if(iAlt>=0){String(row[iAlt]||'').split(/[|\n]+/).forEach(function(x){var a=normalizeUrl(x.trim());if(a&&urlKey(a)!==urlKey(u)&&alts.indexOf(a)<0)alts.push(a)})}
+    if(iAlt>=0){String(row[iAlt]||'').split(/[|\n]+/).forEach(function(x){var a=fixUrl(x);if(a&&urlKey(a)!==urlKey(u)&&alts.indexOf(a)<0)alts.push(a)})}
     out.push({
       name:(iName>=0?String(row[iName]||'').trim():'')||getDomain(u),
       url:normalizeUrl(u),altUrls:alts,
@@ -4220,12 +4228,13 @@ function importJSONBackup(text){
   var d=JSON.parse(text);
   var list=Array.isArray(d)?d:(Array.isArray(d.sites)?d.sites:null);
   if(!list)throw new Error('格式不正确');
-  if(Array.isArray(d.categories))d.categories.forEach(function(c){if(state.categories.indexOf(c)<0)state.categories.push(c)});
+  var keepCat=!!(document.getElementById('dupKeepCat')&&document.getElementById('dupKeepCat').checked);
+  if(keepCat&&Array.isArray(d.categories))d.categories.forEach(function(c){if(state.categories.indexOf(c)<0)state.categories.push(c)});
   if(Array.isArray(d.tags))d.tags.forEach(function(t){if(state.tags.indexOf(t)<0)state.tags.push(t)});
   var clean=list.map(function(s){return {
     id:uid(),name:String(s.name||'未命名'),url:normalizeUrl(s.url||''),
     altUrls:Array.isArray(s.altUrls)?s.altUrls.map(normalizeUrl).filter(Boolean):[],
-    category:String(s.category||'未分类'),tags:Array.isArray(s.tags)?s.tags.map(String):[],
+    category:(keepCat?String(s.category||'未分类'):'未分类'),tags:Array.isArray(s.tags)?s.tags.map(String):[],
     note:String(s.note||''),status:['ok','error','unchecked'].indexOf(s.status)>=0?s.status:'unchecked',
     lastChecked:s.lastChecked||null,createdAt:s.createdAt||Date.now()
   }}).filter(function(s){return s.url});
@@ -4244,7 +4253,7 @@ function importJSONBackup(text){
   if(dups.length){
     pendingImport={list:clean,dups:dups};dupMode='import';
     document.getElementById('dupTitle').textContent='导入查重提醒';
-    dupDesc('文件含 '+clean.length+' 个网站，其中 '+dups.length+' 个网址与现有收藏（或文件内部）重复，分类等信息将按原文件保留。请选择处理方式：');
+    dupDesc('文件含 '+clean.length+' 个网站，其中 '+dups.length+' 个网址与现有收藏（或文件内部）重复。默认全部归入「未分类」，如需保留文件内分类可勾选下方选项。请选择处理方式：');
     document.getElementById('dupList').innerHTML=dups.map(function(x){
       return '<div class="dup-group"><div class="dup-group-head"><span>'+esc(getDomain(x.site.url))+'</span><span>重复</span></div><div class="dup-item"><div class="meta"><div class="nm">导入：'+esc(x.site.name)+(x.site.category?' ['+esc(x.site.category)+']':'')+'</div><div class="sub">'+(x.old?'现有：'+esc(x.old.name)+(x.old.category?' ['+esc(x.old.category)+']':''):'文件内部重复')+'</div></div></div></div>';
     }).join('');
@@ -4264,7 +4273,7 @@ function renderExtractList(){
     var dup=siteAllKeys(s).some(function(k){return exist[k]});
     return '<div class="ext-item'+(dup?' dup':'')+'">'+
       '<input type="checkbox" data-i="'+i+'"'+(dup?'':' checked')+'>'+
-      '<div class="ext-meta"><input class="ext-name-input" data-i="'+i+'" value="'+esc(s.name)+'" title="点击可修改名称"><div class="ext-url">'+esc(normalizeUrl(s.url))+'</div>'+(s.category?'<div class="ext-cat">分类：'+esc(s.category)+'</div>':'')+'</div>'+
+      '<div class="ext-meta"><input class="ext-name-input" data-i="'+i+'" value="'+esc(s.name)+'" title="点击可修改名称"><div class="ext-url">'+esc(normalizeUrl(s.url))+'</div>'+(s.category?'<div class="ext-cat">原分类：'+esc(s.category)+'</div>':'')+'</div>'+
       (dup?'<span class="ext-badge dup">已存在</span>':'<span class="ext-badge src">新</span>')+
     '</div>';
   }).join('')||'<div class="ext-empty">没有从文件中识别到网址</div>';
@@ -4286,13 +4295,14 @@ document.getElementById('extSelectAll').onchange=function(){
 document.getElementById('extCancel').onclick=function(){closeMask('extractMask')};
 document.getElementById('extConfirm').onclick=function(){
   var cat=document.getElementById('extCategory').value||'未分类';
+  var keepCat=document.getElementById('extKeepCat').checked;
   var picks=[],exist={};state.sites.forEach(function(s){siteAllKeys(s).forEach(function(k){exist[k]=true})});
   document.querySelectorAll('#extList input[type=checkbox]:checked').forEach(function(c){
     var s=extractedSites[+c.getAttribute('data-i')],ks=siteAllKeys(s);
     if(ks.some(function(k){return exist[k]}))return;
     picks.push({id:uid(),name:s.name||getDomain(s.url),url:s.url,
       altUrls:Array.isArray(s.altUrls)?s.altUrls.slice():[],
-      category:(s.category||cat),
+      category:(keepCat&&s.category?s.category:cat),
       tags:Array.isArray(s.tags)?s.tags.slice():[],note:s.note||'',
       status:(['ok','error','unchecked'].indexOf(s.status)>=0?s.status:'unchecked'),
       lastChecked:s.lastChecked||null,createdAt:Date.now()});
