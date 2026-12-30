@@ -1610,7 +1610,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
   <header class="header">
     <div class="brand">
       <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7l2 2h7v14H4z"/><path d="M4 9h16"/></svg></div>
-      <div><h1>网站收藏管理器<span class="ver">2.5</span></h1></div>
+      <div><h1>网站收藏管理器<span class="ver">2.5.1</span></h1></div>
     </div>
     <div class="header-actions">
       <div class="theme-wrap">
@@ -2848,7 +2848,7 @@ function resetViewportZoom(){
   var vp=document.querySelector('meta[name="viewport"]');if(!vp)return;
   try{
     vp.setAttribute('content','width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
-    setTimeout(function(){vp.setAttribute('content','width=device-width, initial-scale=1.0')},150);
+    setTimeout(function(){vp.setAttribute('content','width=device-width, initial-scale=1.0');if(typeof LiquidGlass!=='undefined'&&LiquidGlass)LiquidGlass.schedule()},150);
   }catch(e){}
 }
 /* 弹窗打开时锁定主页面滚动，避免滚轮穿透到背景 */
@@ -2889,7 +2889,8 @@ function closeMask(id){
     window.scrollTo(0,bodyLockY);
   }
   resetViewportZoom();
-  if(typeof LiquidGlass!=='undefined'&&LiquidGlass)LiquidGlass.resume();
+  /* 等 body 解除锁定、scrollTo 与视口复位稳定后再恢复玻璃重绘，避免首帧按偏移坐标采到浅色底 */
+  if(typeof LiquidGlass!=='undefined'&&LiquidGlass)setTimeout(function(){LiquidGlass.resume()},80);
 }
 /* 弹窗内输入框聚焦时滚到可视区中部，避免被输入法顶住 */
 document.addEventListener('focusin',function(e){
@@ -4605,7 +4606,7 @@ var LiquidGlass=(function(){
   function drawLens(srcCanvas,sx,sy,srcW,srcH,outW,outH,opt){
     if(cropCanvas.width!==outW||cropCanvas.height!==outH){cropCanvas.width=outW;cropCanvas.height=outH}
     cropCtx.setTransform(1,0,0,1,0,0);
-    cropCtx.fillStyle='#e9eff7';cropCtx.fillRect(0,0,outW,outH);
+    cropCtx.fillStyle=bgAvg||'#e9eff7';cropCtx.fillRect(0,0,outW,outH);
     /* 滚动到视口边缘的卡片源坐标会越界，仅取交集并按比例映射，交集外填浅色底，避免采样到透明黑 */
     var ix0=Math.max(0,sx),iy0=Math.max(0,sy),ix1=Math.min(srcCanvas.width,sx+srcW),iy1=Math.min(srcCanvas.height,sy+srcH);
     if(ix1>ix0&&iy1>iy0){
@@ -4682,7 +4683,7 @@ var LiquidGlass=(function(){
       }
     }
   }
-  var cleanCanvas=null,cleanCtx=null,softCanvas=null,softCtx=null,softBlur=-1;
+  var cleanCanvas=null,cleanCtx=null,softCanvas=null,softCtx=null,softBlur=-1,avgCanvas=null,bgAvg='#e9eff7';
   function buildSoftBg(blur){
     if(!cleanCanvas||!cleanCanvas.width)return;
     if(softBlur===blur&&softCanvas)return;
@@ -4755,6 +4756,12 @@ var LiquidGlass=(function(){
     blurDisplayBg(bgImgBlur());
     bgCtx.setTransform(dpr,0,0,dpr,0,0);
     softBlur=-1;buildSoftBg(glassBlur());
+    /* 取壁纸平均色作透镜越界兜底：深色壁纸下不再突兀地闪出浅白块 */
+    try{
+      if(!avgCanvas){avgCanvas=document.createElement('canvas');avgCanvas.width=1;avgCanvas.height=1}
+      var ac=avgCanvas.getContext('2d');ac.drawImage(cleanCanvas,0,0,1,1);
+      var ap=ac.getImageData(0,0,1,1).data;bgAvg='rgb('+ap[0]+','+ap[1]+','+ap[2]+')';
+    }catch(e){}
   }
   function refreshGlass(){
     var els=document.querySelectorAll(GLASS);
@@ -4767,8 +4774,9 @@ var LiquidGlass=(function(){
     }
     if(!bgCanvas)return;
     var vh=window.innerHeight,pre=Math.max(220,vh*0.75);
-    var scX=bgCanvas.width/Math.max(1,document.documentElement.clientWidth||window.innerWidth);
-    var scY=bgCanvas.height/Math.max(1,vh+BG_PAD*2);
+    /* 采样比例必须与画布实际绘制尺寸一致：iOS 弹窗关闭/地址栏伸缩时画布延迟重绘，若用当前视口高度去读旧画布会越界采到纯白底 */
+    var scX=bgCanvas.width/Math.max(1,bgW||document.documentElement.clientWidth||window.innerWidth);
+    var scY=bgCanvas.height/Math.max(1,(bgH||vh)+BG_PAD*2);
     var on=lensEnabled(),blur=glassBlur(),softMix=Math.min(1,blur/24);
     for(var i=0;i<els.length;i++){
       var el=els[i],r=el.getBoundingClientRect();
